@@ -9,7 +9,7 @@ const {
   resolveDiscount,
   repriceExistingDiscount
 } = require('../utils/orderPricing');
-const { MINIMUM_ORDER_AMOUNT, EXPRESS_SERVICE_FEE, minimumOrderAdjustment, round2 } = require('../config/pricing');
+const { MINIMUM_ORDER_AMOUNT, EXPRESS_SERVICE_FEE, minimumOrderAdjustment, exemptItemsSubtotal, round2 } = require('../config/pricing');
 
 // Fields a client may never set directly on an order
 const PROTECTED_ORDER_FIELDS = [
@@ -244,7 +244,8 @@ const createOrder = async (req, res) => {
         unitPrice,
         totalPrice,
         estimatedTime: service.estimatedTime,
-        notes: item.notes || ''
+        notes: item.notes || '',
+        excludeFromMinimum: Boolean(service.excludeFromMinimumOrder)
       });
 
       totalEstimatedTime += service.estimatedTime;
@@ -321,7 +322,10 @@ const createOrder = async (req, res) => {
     }
     
     const baseTotal = round2(subtotal + taxAmount + expressServiceFee + extraCharges.total + pickupCharges + deliveryCharges - discountAmount);
-    const minimumAdjustment = minimumOrderAdjustment(baseTotal);
+    const minimumAdjustment = minimumOrderAdjustment(baseTotal, {
+      subtotal,
+      exemptSubtotal: exemptItemsSubtotal(enrichedItems)
+    });
     const totalAmount = round2(baseTotal + minimumAdjustment);
 
     // Use customer address as default if not provided
@@ -784,7 +788,22 @@ const updateOrder = async (req, res) => {
           unitPrice,
           totalPrice,
           estimatedTime: service.estimatedTime,
-          notes: item.notes || ''
+          notes: item.notes || '',
+          excludeFromMinimum: Boolean(service.excludeFromMinimumOrder)
+        });
+      }
+
+      // Items passed through as-is take the exemption from their service's current flag
+      const passthroughIds = enrichedItems
+        .filter(item => item.excludeFromMinimum === undefined)
+        .map(item => item.service?._id || item.service);
+      if (passthroughIds.length > 0) {
+        const exemptServices = await Service.find({ _id: { $in: passthroughIds }, excludeFromMinimumOrder: true }).select('_id').lean();
+        const exemptIds = new Set(exemptServices.map(svc => String(svc._id)));
+        enrichedItems.forEach(item => {
+          if (item.excludeFromMinimum === undefined) {
+            item.excludeFromMinimum = exemptIds.has(String(item.service?._id || item.service));
+          }
         });
       }
       
@@ -1427,7 +1446,8 @@ const confirmOrderItems = async (req, res) => {
         unitPrice,
         totalPrice,
         estimatedTime: service.estimatedTime,
-        notes: itemUpdate.notes || originalItem.notes || ''
+        notes: itemUpdate.notes || originalItem.notes || '',
+        excludeFromMinimum: Boolean(service.excludeFromMinimumOrder)
       });
 
       totalEstimatedTime += service.estimatedTime;
@@ -1453,7 +1473,10 @@ const confirmOrderItems = async (req, res) => {
     const pickupCharges = Number(order.pickupCharges) || 0;
     const deliveryCharges = Number(order.deliveryCharges) || 0;
     const baseTotal = round2(subtotal + taxAmount + expressServiceFee + extraChargesTotal + pickupCharges + deliveryCharges - discountAmount);
-    const minimumAdjustment = minimumOrderAdjustment(baseTotal);
+    const minimumAdjustment = minimumOrderAdjustment(baseTotal, {
+      subtotal,
+      exemptSubtotal: exemptItemsSubtotal(confirmedItems)
+    });
     const totalAmount = round2(baseTotal + minimumAdjustment);
     const balanceAmount = round2(totalAmount - (order.paidAmount || 0));
 

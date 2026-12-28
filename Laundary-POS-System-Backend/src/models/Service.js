@@ -42,6 +42,12 @@ const serviceSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // Items of this service don't count toward (and aren't topped up to) the
+  // minimum order amount, e.g. "Pressing Only"
+  excludeFromMinimumOrder: {
+    type: Boolean,
+    default: false
+  },
   estimatedTime: {
     type: Number, // in minutes
     default: 60

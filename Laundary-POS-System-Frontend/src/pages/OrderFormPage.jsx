@@ -573,6 +573,11 @@ const OrderFormPage = () => {
 
   const totals = useMemo(() => {
     const subtotal = watchedItems.reduce((sum, item) => sum + getItemTotal(item), 0);
+    // Items whose service is excluded from the minimum order (e.g. Pressing Only)
+    const exemptSubtotal = watchedItems.reduce(
+      (sum, item) => sum + (getServiceDetails(item?.serviceId)?.excludeFromMinimumOrder ? getItemTotal(item) : 0),
+      0
+    );
 
     const extrasLines = extraItems
       .filter((item) => Number(extraQuantities[item._id]) > 0)
@@ -608,7 +613,10 @@ const OrderFormPage = () => {
     const pickupCharges = watchedPickupRequired ? (parseFloat(watchedPickupCharges) || 0) : 0;
     const deliveryCharges = watchedDeliveryRequired ? (parseFloat(watchedDeliveryCharges) || 0) : 0;
     const baseTotal = Math.max(0, subtotal + extrasTotal + expressFee + pickupCharges + deliveryCharges - discountAmount);
-    const minimumTopUp = calculateMinimumOrderAdjustment(baseTotal, pricing.minimumOrderAmount);
+    const minimumTopUp = calculateMinimumOrderAdjustment(baseTotal, pricing.minimumOrderAmount, {
+      subtotal,
+      exemptSubtotal,
+    });
 
     return {
       subtotal,

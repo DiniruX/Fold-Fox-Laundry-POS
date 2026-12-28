@@ -69,6 +69,7 @@ const ServiceFormPage = () => {
       icon: '',
       color: '#3B82F6',
       isActive: true,
+      excludeFromMinimumOrder: false,
     },
   });
 
@@ -91,6 +92,7 @@ const ServiceFormPage = () => {
         icon: dataToLoad.icon || '',
         color: dataToLoad.color || '#3B82F6',
         isActive: dataToLoad.isActive !== undefined ? dataToLoad.isActive : true,
+        excludeFromMinimumOrder: Boolean(dataToLoad.excludeFromMinimumOrder),
       };
       reset(formData);
       setClothingPrices(dataToLoad.clothingPrices || {});
@@ -114,6 +116,7 @@ const ServiceFormPage = () => {
         icon: '',
         color: '#3B82F6',
         isActive: true,
+        excludeFromMinimumOrder: false,
       });
       setClothingPrices({});
       setClothingPriceTypes(defaultPriceTypes);
@@ -688,6 +691,22 @@ const ServiceFormPage = () => {
                   />
                   <label htmlFor="isActive" className="ml-3 block text-sm font-semibold text-gray-900">
                     ✓ Service is active and available for orders
+                  </label>
+                </div>
+
+                {/* Minimum order exemption */}
+                <div className="flex items-start p-4 border-2 border-gray-200 rounded-xl">
+                  <input
+                    type="checkbox"
+                    id="excludeFromMinimumOrder"
+                    {...register('excludeFromMinimumOrder')}
+                    className="h-5 w-5 mt-0.5 text-green-600 focus:ring-green-500 border-gray-300 rounded"
+                  />
+                  <label htmlFor="excludeFromMinimumOrder" className="ml-3 block text-sm text-gray-900">
+                    <span className="font-semibold">Exclude from minimum order amount</span>
+                    <span className="block text-xs text-gray-500 mt-1">
+                      An order made up only of this service's items isn't topped up to the minimum (e.g. Pressing Only). Mixed orders still are.
+                    </span>
                   </label>
                 </div>
 

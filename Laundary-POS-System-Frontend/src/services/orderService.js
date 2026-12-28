@@ -27,11 +27,19 @@ export const usePricingConfig = () => {
 };
 
 /**
- * Top-up needed so an order reaches the minimum (mirrors the server rule).
+ * Top-up needed so an order reaches the minimum (mirrors the server rule in
+ * backend config/pricing.js). An order of only items excluded from the
+ * minimum (e.g. Pressing Only) has none.
  */
-export const calculateMinimumOrderAdjustment = (baseTotal, minimumOrderAmount = DEFAULT_PRICING.minimumOrderAmount) => {
+export const calculateMinimumOrderAdjustment = (
+  baseTotal,
+  minimumOrderAmount = DEFAULT_PRICING.minimumOrderAmount,
+  { subtotal = 0, exemptSubtotal = 0 } = {}
+) => {
   const base = Number(baseTotal) || 0;
   if (base <= 0 || base >= minimumOrderAmount) return 0;
+  const itemsTotal = Number(subtotal) || 0;
+  if (itemsTotal > 0 && (Number(exemptSubtotal) || 0) >= itemsTotal) return 0;
   return Math.round((minimumOrderAmount - base) * 100) / 100;
 };
 

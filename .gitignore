@@ -327,3 +327,6 @@ site/
 temp*.md
 draft*.md
 
+
+# Data-job backups (contain customer order data)
+Laundary-POS-System-Backend/scripts/backups/

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { minimumOrderAdjustment } = require('../config/pricing');
+const { minimumOrderAdjustment, exemptItemsSubtotal } = require('../config/pricing');
 
 const orderItemSchema = new mongoose.Schema({
   service: {
@@ -46,6 +46,11 @@ const orderItemSchema = new mongoose.Schema({
   notes: {
     type: String,
     maxLength: [200, 'Notes cannot exceed 200 characters']
+  },
+  // Snapshot of the service's excludeFromMinimumOrder flag (e.g. Pressing Only)
+  excludeFromMinimum: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -454,7 +459,10 @@ orderSchema.pre('save', function(next) {
   
   // Calculate total with proper order of operations and rounding to avoid floating point errors
   const baseTotal = Math.round((this.subtotal + taxAmount + expressServiceFee + extraChargesAmount + pickupCharges + deliveryCharges - discountAmount) * 100) / 100;
-  this.minimumOrderAdjustment = minimumOrderAdjustment(baseTotal);
+  this.minimumOrderAdjustment = minimumOrderAdjustment(baseTotal, {
+    subtotal: this.subtotal,
+    exemptSubtotal: exemptItemsSubtotal(this.items)
+  });
   this.totalAmount = Math.round((baseTotal + this.minimumOrderAdjustment) * 100) / 100;
   }
   next();
@@ -604,7 +612,10 @@ orderSchema.methods.recalculateTotal = function() {
   // Calculate total: subtotal + fees + charges - discount, then top up to the minimum
   // Use rounding to avoid floating point precision errors
   const baseTotal = Math.round((subtotal + taxAmount + expressServiceFee + extraChargesAmount + pickupCharges + deliveryCharges - discountAmount) * 100) / 100;
-  this.minimumOrderAdjustment = minimumOrderAdjustment(baseTotal);
+  this.minimumOrderAdjustment = minimumOrderAdjustment(baseTotal, {
+    subtotal,
+    exemptSubtotal: exemptItemsSubtotal(this.items)
+  });
   this.totalAmount = Math.round((baseTotal + this.minimumOrderAdjustment) * 100) / 100;
   this.balanceAmount = Math.round((this.totalAmount - paidAmount) * 100) / 100;
 

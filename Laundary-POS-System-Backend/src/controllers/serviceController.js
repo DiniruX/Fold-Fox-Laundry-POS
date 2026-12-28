@@ -26,7 +26,8 @@ const createService = async (req, res) => {
       clothingPriceTypes, // New: priceType per category
       estimatedTime,
       icon,
-      color
+      color,
+      excludeFromMinimumOrder = false
     } = req.body;
 
     // Basic validation
@@ -144,7 +145,8 @@ const createService = async (req, res) => {
       clothingPriceTypes: validatedClothingPriceTypes,
       estimatedTime: parsedEstimatedTime,
       icon,
-      color
+      color,
+      excludeFromMinimumOrder: excludeFromMinimumOrder === true || excludeFromMinimumOrder === 'true'
     });
 
     res.status(201).json({
@@ -341,6 +343,7 @@ const updateService = async (req, res) => {
       icon,
       color,
       isActive,
+      excludeFromMinimumOrder,
       ...otherFields
     } = req.body;
     
@@ -360,6 +363,9 @@ const updateService = async (req, res) => {
     if (icon !== undefined) updateData.icon = icon;
     if (color !== undefined) updateData.color = color;
     if (isActive !== undefined) updateData.isActive = isActive;
+    if (excludeFromMinimumOrder !== undefined) {
+      updateData.excludeFromMinimumOrder = excludeFromMinimumOrder === true || excludeFromMinimumOrder === 'true';
+    }
     if (statuses !== undefined) {
       const allowedStatuses = ['wash', 'dry', 'iron', 'dry_clean', 'fold'];
       const invalidStatuses = statuses.filter(status => !allowedStatuses.includes(status));
@@ -941,6 +947,7 @@ const duplicateService = async (req, res) => {
       estimatedTime: originalService.estimatedTime,
       icon: originalService.icon,
       color: originalService.color,
+      excludeFromMinimumOrder: Boolean(originalService.excludeFromMinimumOrder),
       isActive: true
     });
     
