@@ -17,6 +17,7 @@ import { useActiveDiscounts, calculateDiscountAmount } from '../services/discoun
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import toast from 'react-hot-toast';
 import CustomerSearch from '../components/orders/CustomerSearch';
 import SearchSelect from '../components/ui/SearchSelect';
 import CustomerRecentOrders from '../components/orders/CustomerRecentOrders';
@@ -111,6 +112,9 @@ const OrderFormPage = () => {
       deliveryCharges: 0,
       deliveryDistance: 0,
       expectedDeliveryDate: '',
+      collectionMethod: 'shop_handover',
+      expectedHandoverDate: '',
+      expectedPickupDate: '',
       specialInstructions: '',
       tags: [],
       isExpressService: false,
@@ -123,15 +127,23 @@ const OrderFormPage = () => {
   });
 
   const watchedPickupRequired = watch('pickupRequired');
-  const watchedDeliveryRequired = watch('deliveryRequired');
+  const watchedCollection = watch('collectionMethod');
+  const watchedDeliveryRequired = watchedCollection === 'delivery';
+  const watchedHandoverRequired = watchedCollection === 'shop_handover';
 
-  // Suggest tomorrow as the delivery date the moment delivery is switched on
+  // Suggest sensible dates the moment an option is switched on
   useEffect(() => {
     if (watchedDeliveryRequired && !watch('expectedDeliveryDate')) {
       setValue('expectedDeliveryDate', toDateKey(addDays(new Date(), 1)));
     }
+    if (watchedHandoverRequired && !watch('expectedHandoverDate')) {
+      setValue('expectedHandoverDate', toDateKey(addDays(new Date(), 1)));
+    }
+    if (watchedPickupRequired && !watch('expectedPickupDate')) {
+      setValue('expectedPickupDate', toDateKey(new Date()));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchedDeliveryRequired]);
+  }, [watchedDeliveryRequired, watchedHandoverRequired, watchedPickupRequired]);
 
   const createOrderMutation = useCreateOrder();
   const updateOrderMutation = useUpdateOrder();
@@ -241,6 +253,9 @@ const OrderFormPage = () => {
         deliveryCharges: order.deliveryCharges || 0,
         deliveryDistance: order.deliveryDistance || 0,
         expectedDeliveryDate: order.expectedDeliveryDate ? toDateKey(order.expectedDeliveryDate) : '',
+        collectionMethod: order.deliveryRequired ? 'delivery' : order.shopHandoverRequired ? 'shop_handover' : '',
+        expectedHandoverDate: order.expectedHandoverDate ? toDateKey(order.expectedHandoverDate) : '',
+        expectedPickupDate: order.expectedPickupDate ? toDateKey(order.expectedPickupDate) : '',
         specialInstructions: order.specialInstructions || '',
         tags: order.tags || [],
         isExpressService: order.isExpressService || false,
@@ -299,6 +314,9 @@ const OrderFormPage = () => {
         deliveryCharges: 0,
         deliveryDistance: 0,
         expectedDeliveryDate: '',
+        collectionMethod: 'shop_handover',
+        expectedHandoverDate: '',
+        expectedPickupDate: '',
         specialInstructions: '',
         tags: [],
         isExpressService: false,
@@ -403,7 +421,10 @@ const OrderFormPage = () => {
         pickupCharges: (data.pickupCharges !== undefined && data.pickupCharges !== null) 
           ? parseFloat(data.pickupCharges) 
           : 0,
-        deliveryRequired: Boolean(data.deliveryRequired),
+        deliveryRequired: data.collectionMethod === 'delivery',
+        shopHandoverRequired: data.collectionMethod === 'shop_handover',
+        expectedHandoverDate: data.collectionMethod === 'shop_handover' && data.expectedHandoverDate ? data.expectedHandoverDate : null,
+        expectedPickupDate: data.pickupRequired && data.expectedPickupDate ? data.expectedPickupDate : null,
         // Explicitly handle 0 values (free delivery) - parseFloat allows 0 to pass through
         deliveryCharges: (data.deliveryCharges !== undefined && data.deliveryCharges !== null)
           ? parseFloat(data.deliveryCharges)
@@ -412,7 +433,7 @@ const OrderFormPage = () => {
           ? parseFloat(data.deliveryDistance)
           : 0,
         isExpressService: Boolean(isExpressService),
-        expectedDeliveryDate: data.deliveryRequired && data.expectedDeliveryDate ? data.expectedDeliveryDate : null,
+        expectedDeliveryDate: data.collectionMethod === 'delivery' && data.expectedDeliveryDate ? data.expectedDeliveryDate : null,
         // Extras are priced server-side from the catalog; only ids + counts are sent
         extraItems: Object.entries(extraQuantities)
           .filter(([, qty]) => Number(qty) > 0)
@@ -436,6 +457,11 @@ const OrderFormPage = () => {
       // Only use existing customer - customerId is required
       if (!data.customerId) {
         throw new Error('Please select a customer');
+      }
+      if (!['delivery', 'shop_handover'].includes(data.collectionMethod)) {
+        toast.error('Choose how the customer gets the order back: delivery or shop handover');
+        setCurrentStep(3);
+        return;
       }
 
       if (isEditing) {
@@ -1114,43 +1140,117 @@ const OrderFormPage = () => {
                       3
                     </div>
                     <div>
-                      <h3 className="text-lg font-semibold text-gray-900">Pickup & Delivery</h3>
-                      <p className="text-xs text-gray-500">Configure pickup and delivery options</p>
+                      <h3 className="text-lg font-semibold text-gray-900">Pickup & Collection</h3>
+                      <p className="text-xs text-gray-500">How we receive the items and how the customer gets them back</p>
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="flex items-center p-4 border-2 border-gray-200 rounded-xl hover:border-blue-300 transition-colors">
-                    <input
-                      type="checkbox"
-                      id="pickupRequired"
-                      {...register('pickupRequired')}
-                      className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                    />
-                    <label htmlFor="pickupRequired" className="ml-3 block text-sm font-semibold text-gray-700">
-                      📦 Pickup Required
-                    </label>
-                  </div>
-
-                  <div className="flex items-center p-4 border-2 border-gray-200 rounded-xl hover:border-green-300 transition-colors">
-                    <input
-                      type="checkbox"
-                      id="deliveryRequired"
-                      {...register('deliveryRequired')}
-                      className="h-5 w-5 text-green-600 focus:ring-green-500 border-gray-300 rounded"
-                    />
-                    <label htmlFor="deliveryRequired" className="ml-3 block text-sm font-semibold text-gray-700">
-                      🚚 Delivery Required
-                    </label>
-                  </div>
+                {/* Pickup from customer */}
+                <div className="flex items-center p-4 border-2 border-gray-200 rounded-xl hover:border-blue-300 transition-colors">
+                  <input
+                    type="checkbox"
+                    id="pickupRequired"
+                    {...register('pickupRequired')}
+                    className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  />
+                  <label htmlFor="pickupRequired" className="ml-3 block">
+                    <span className="text-sm font-semibold text-gray-700">📦 Pickup Required</span>
+                    <span className="block text-xs text-gray-500">We collect the items from the customer's address</span>
+                  </label>
                 </div>
+
+                {/* How the customer gets the order back */}
+                <div>
+                  <p className="text-sm font-semibold text-gray-800 mb-2">
+                    Order collection <span className="text-[#fe7f2d]">*</span>
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label className={`flex items-start p-4 border-2 rounded-xl cursor-pointer transition-colors ${watchedHandoverRequired ? 'border-purple-500 bg-purple-50 shadow-sm' : 'border-gray-200 hover:border-purple-300'}`}>
+                      <input
+                        type="radio"
+                        value="shop_handover"
+                        {...register('collectionMethod')}
+                        className="mt-0.5 h-5 w-5 text-purple-600 focus:ring-purple-500 border-gray-300"
+                      />
+                      <span className="ml-3 block">
+                        <span className="text-sm font-semibold text-gray-800">🏪 Shop Handover</span>
+                        <span className="block text-xs text-gray-500">Customer comes to the shop to collect</span>
+                      </span>
+                    </label>
+                    <label className={`flex items-start p-4 border-2 rounded-xl cursor-pointer transition-colors ${watchedDeliveryRequired ? 'border-green-500 bg-green-50 shadow-sm' : 'border-gray-200 hover:border-green-300'}`}>
+                      <input
+                        type="radio"
+                        value="delivery"
+                        {...register('collectionMethod')}
+                        className="mt-0.5 h-5 w-5 text-green-600 focus:ring-green-500 border-gray-300"
+                      />
+                      <span className="ml-3 block">
+                        <span className="text-sm font-semibold text-gray-800">🚚 Delivery</span>
+                        <span className="block text-xs text-gray-500">We deliver to the customer's address</span>
+                      </span>
+                    </label>
+                  </div>
+                  {!watchedDeliveryRequired && !watchedHandoverRequired && (
+                    <p className="mt-2 text-sm text-red-600">⚠️ Select delivery or shop handover</p>
+                  )}
+                </div>
+
+                {/* Shop handover date */}
+                {watchedHandoverRequired && (
+                  <div className="bg-purple-50 border-2 border-purple-200 rounded-xl p-4">
+                    <h4 className="text-md font-semibold text-purple-900 mb-3">Shop Handover</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                      <Input
+                        label="Handover Date"
+                        type="date"
+                        required
+                        min={toDateKey(new Date())}
+                        {...register('expectedHandoverDate', {
+                          required: watchedHandoverRequired ? 'Handover date is required' : false,
+                        })}
+                        error={errors.expectedHandoverDate?.message}
+                        helperText="When the customer will collect; shown on the Calendar"
+                      />
+                      <div className="flex flex-wrap gap-2 pb-7">
+                        {[
+                          { label: 'Today', days: 0 },
+                          { label: 'Tomorrow', days: 1 },
+                          { label: 'In 2 days', days: 2 },
+                          { label: 'In 3 days', days: 3 },
+                        ].map((opt) => {
+                          const value = toDateKey(addDays(new Date(), opt.days));
+                          const active = watch('expectedHandoverDate') === value;
+                          return (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() => setValue('expectedHandoverDate', value, { shouldValidate: true })}
+                              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${active ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-purple-800 border-purple-200 hover:bg-purple-100'}`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Pickup Address */}
                 {watchedPickupRequired && (
                   <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
-                    <h4 className="text-md font-semibold text-blue-900 mb-3">Pickup Address</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <h4 className="text-md font-semibold text-blue-900 mb-3">Pickup Details</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <Input
+                        label="Pickup Date"
+                        type="date"
+                        required
+                        {...register('expectedPickupDate', {
+                          required: watchedPickupRequired ? 'Pickup date is required' : false,
+                        })}
+                        error={errors.expectedPickupDate?.message}
+                      />
                       <Input
                         label="Street Address"
                         {...register('pickupAddress.street', { required: watchedPickupRequired ? 'Street address is required' : false })}

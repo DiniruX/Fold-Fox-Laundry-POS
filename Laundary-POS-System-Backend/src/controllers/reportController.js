@@ -146,13 +146,12 @@ const getDashboardStats = async (req, res) => {
 
     // Deliveries due today (scheduled delivery orders not yet completed)
     const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
-    const todayDeliveries = await Order.countDocuments({
-      deliveryRequired: true,
-      expectedDeliveryDate: { $gte: startOfDay, $lte: endOfToday },
-      status: { $ne: 'complete' },
-      orderPhase: { $ne: 'cancelled' },
-      isDeleted: { $ne: true }
-    });
+    const liveToday = { orderPhase: { $ne: 'cancelled' }, isDeleted: { $ne: true } };
+    const [todayDeliveries, todayPickups, todayHandovers] = await Promise.all([
+      Order.countDocuments({ ...liveToday, deliveryRequired: true, expectedDeliveryDate: { $gte: startOfDay, $lte: endOfToday }, status: { $ne: 'complete' } }),
+      Order.countDocuments({ ...liveToday, pickupRequired: true, expectedPickupDate: { $gte: startOfDay, $lte: endOfToday }, status: 'pickup' }),
+      Order.countDocuments({ ...liveToday, shopHandoverRequired: true, expectedHandoverDate: { $gte: startOfDay, $lte: endOfToday }, status: { $ne: 'complete' } })
+    ]);
 
     // Expenses (admin-only figure; cashiers simply don't render it)
     let todayExpenses = 0;
@@ -177,7 +176,9 @@ const getDashboardStats = async (req, res) => {
         pendingOrders,
         todayExpenses,
         monthExpenses,
-        todayDeliveries
+        todayDeliveries,
+        todayPickups,
+        todayHandovers
       }
     });
   } catch (error) {

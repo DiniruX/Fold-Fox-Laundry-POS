@@ -7,6 +7,7 @@ export const EXPENSE_QUERY_KEYS = {
   EXPENSES: 'expenses',
   EXPENSE: 'expense',
   SUMMARY: 'expenseSummary',
+  CATEGORIES: 'expenseCategories',
 };
 
 const CATEGORY_LABELS = {
@@ -49,9 +50,32 @@ const PAYMENT_METHOD_LABELS = {
   other: 'Other',
 };
 
-export const getExpenseCategoryLabel = (category) => CATEGORY_LABELS[category] || 'Other';
-export const getExpenseCategoryColor = (category) => CATEGORY_COLORS[category] || CATEGORY_COLORS.other;
-export const getExpenseCategoryIcon = (category) => CATEGORY_ICONS[category] || CATEGORY_ICONS.other;
+// Categories are free text (lower-cased on the server); known ones keep their
+// fixed look, anything else gets a stable colour from its name.
+const PALETTE = [
+  'bg-indigo-100 text-indigo-800', 'bg-yellow-100 text-yellow-800', 'bg-pink-100 text-pink-800', 'bg-blue-100 text-blue-800',
+  'bg-orange-100 text-orange-800', 'bg-teal-100 text-teal-800', 'bg-purple-100 text-purple-800', 'bg-emerald-100 text-emerald-800',
+  'bg-rose-100 text-rose-800', 'bg-cyan-100 text-cyan-800', 'bg-lime-100 text-lime-800', 'bg-amber-100 text-amber-800',
+];
+const hashString = (str) => [...String(str)].reduce((h, ch) => ((h * 31) + ch.charCodeAt(0)) >>> 0, 7);
+
+export const getExpenseCategoryLabel = (category) => {
+  if (!category) return 'Other';
+  if (CATEGORY_LABELS[category]) return CATEGORY_LABELS[category];
+  return String(category).replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+};
+export const getExpenseCategoryColor = (category) => CATEGORY_COLORS[category] || PALETTE[hashString(category || 'other') % PALETTE.length];
+export const getExpenseCategoryIcon = (category) => CATEGORY_ICONS[category] || '🏷️';
+
+/** Categories in use plus the suggested defaults, for the form and filters */
+export const useExpenseCategories = () => {
+  return useQuery({
+    queryKey: [EXPENSE_QUERY_KEYS.CATEGORIES],
+    queryFn: () => expensesAPI.getCategories(),
+    select: (response) => response.data.data.categories || [],
+    staleTime: 5 * 60 * 1000,
+  });
+};
 export const getExpensePaymentMethodLabel = (method) => PAYMENT_METHOD_LABELS[method] || method;
 
 export const EXPENSE_CATEGORY_OPTIONS = Object.values(EXPENSE_CATEGORIES).map((value) => ({
@@ -86,6 +110,7 @@ export const useExpenseSummary = () => {
 const invalidateExpenses = (queryClient) => {
   queryClient.invalidateQueries({ queryKey: [EXPENSE_QUERY_KEYS.EXPENSES] });
   queryClient.invalidateQueries({ queryKey: [EXPENSE_QUERY_KEYS.SUMMARY] });
+  queryClient.invalidateQueries({ queryKey: [EXPENSE_QUERY_KEYS.CATEGORIES] });
 };
 
 export const useCreateExpense = () => {
@@ -133,6 +158,7 @@ export const useDeleteExpense = () => {
 export default {
   useExpenses,
   useExpenseSummary,
+  useExpenseCategories,
   useCreateExpense,
   useUpdateExpense,
   useDeleteExpense,

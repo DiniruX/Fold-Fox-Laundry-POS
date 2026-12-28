@@ -165,6 +165,7 @@ export const extraItemsAPI = {
 export const expensesAPI = {
   getAll: (params) => api.get('/expenses', { params }),
   getSummary: () => api.get('/expenses/summary'),
+  getCategories: () => api.get('/expenses/categories'),
   getById: (id) => api.get(`/expenses/${id}`),
   create: (data) => api.post('/expenses', data),
   update: (id, data) => api.put(`/expenses/${id}`, data),

@@ -14,8 +14,8 @@ import {
   ArchiveBoxIcon,
   ReceiptPercentIcon,
   BanknotesIcon,
+  CalendarDaysIcon,
   PrinterIcon,
-  TruckIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { ROUTES } from '../../constants';
@@ -68,9 +68,9 @@ const Sidebar = ({ isOpen, onClose }) => {
               canAccess: canAccess('customers', 'read'),
             },
             {
-              name: 'Deliveries',
-              href: ROUTES.DELIVERIES,
-              icon: TruckIcon,
+              name: 'Calendar',
+              href: ROUTES.CALENDAR,
+              icon: CalendarDaysIcon,
               canAccess: canAccess('orders', 'read'),
             },
             {
@@ -158,9 +158,9 @@ const Sidebar = ({ isOpen, onClose }) => {
               canAccess: canAccess('orders', 'read'),
             },
             {
-              name: 'Deliveries',
-              href: ROUTES.DELIVERIES,
-              icon: TruckIcon,
+              name: 'Calendar',
+              href: ROUTES.CALENDAR,
+              icon: CalendarDaysIcon,
               canAccess: canAccess('orders', 'read'),
             },
           ],

@@ -19,7 +19,6 @@ import {
   getExpenseCategoryColor,
   getExpenseCategoryIcon,
   getExpensePaymentMethodLabel,
-  EXPENSE_CATEGORY_OPTIONS,
 } from '../services/expenseService';
 import { formatOrderAmount } from '../services/orderService';
 import { formatDate } from '../utils/helpers';
@@ -75,6 +74,7 @@ const Expenses = () => {
   const deleteMutation = useDeleteExpense();
 
   const expenses = data?.expenses || [];
+  const categoryOptions = data?.categories || [];
   const pagination = data?.pagination || {};
   const filteredSummary = data?.summary || { totalAmount: 0, count: 0, byCategory: [] };
 
@@ -217,8 +217,8 @@ const Expenses = () => {
             </div>
             <select value={category} onChange={(e) => changeFilter(setCategory)(e.target.value)} className={selectClass}>
               <option value="all">All categories</option>
-              {EXPENSE_CATEGORY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              {categoryOptions.map((c) => (
+                <option key={c} value={c}>{getExpenseCategoryLabel(c)}</option>
               ))}
             </select>
             <div className="flex items-center bg-gray-100 rounded-xl p-1 overflow-x-auto">

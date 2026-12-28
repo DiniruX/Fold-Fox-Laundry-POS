@@ -114,6 +114,18 @@ const validateOrder = [
     .optional({ values: 'falsy' })
     .isISO8601()
     .withMessage('Delivery date must be a valid date'),
+  body('shopHandoverRequired')
+    .optional()
+    .isBoolean()
+    .withMessage('Shop handover required must be a boolean'),
+  body('expectedHandoverDate')
+    .optional({ values: 'falsy' })
+    .isISO8601()
+    .withMessage('Handover date must be a valid date'),
+  body('expectedPickupDate')
+    .optional({ values: 'falsy' })
+    .isISO8601()
+    .withMessage('Pickup date must be a valid date'),
   body('customerInfo.name')
     .if(body('customerId').not().exists())
     .notEmpty()

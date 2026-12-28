@@ -6,7 +6,9 @@ const mongoose = require('mongoose');
  * Covers staff salary payments (linked to a Staff record) as well as
  * day-to-day running costs (utilities, supplies, rent, transport, ...).
  */
-const EXPENSE_CATEGORIES = [
+// Suggested categories only; admins can type any category they like.
+// 'salary' is special: it links the expense to a staff member.
+const SUGGESTED_CATEGORIES = [
   'salary',
   'utilities',
   'rent',
@@ -27,8 +29,10 @@ const expenseSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    enum: EXPENSE_CATEGORIES,
     required: [true, 'Expense category is required'],
+    trim: true,
+    lowercase: true,
+    maxlength: [40, 'Category cannot exceed 40 characters'],
     index: true
   },
   description: {
@@ -95,7 +99,8 @@ const expenseSchema = new mongoose.Schema({
 
 expenseSchema.index({ date: -1, category: 1 });
 
-expenseSchema.statics.CATEGORIES = EXPENSE_CATEGORIES;
+expenseSchema.statics.SUGGESTED_CATEGORIES = SUGGESTED_CATEGORIES;
+expenseSchema.statics.SALARY = 'salary';
 expenseSchema.statics.PAYMENT_METHODS = EXPENSE_PAYMENT_METHODS;
 
 // Generate a human-readable expense number: EXP<yy><mm>-<seq>

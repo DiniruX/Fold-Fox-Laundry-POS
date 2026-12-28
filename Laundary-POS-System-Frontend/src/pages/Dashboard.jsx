@@ -66,6 +66,8 @@ const Dashboard = () => {
           monthExpenses: statsData.monthExpenses || 0,
           todayExpenses: statsData.todayExpenses || 0,
           todayDeliveries: statsData.todayDeliveries || 0,
+          todayPickups: statsData.todayPickups || 0,
+          todayHandovers: statsData.todayHandovers || 0,
         });
 
         // Process recent orders data (API shape: { success, data: { orders } })
@@ -145,14 +147,14 @@ const Dashboard = () => {
       trend: '-3%',
     },
     {
-      name: 'Deliveries Today',
-      value: stats.todayDeliveries || 0,
+      name: "Today's Schedule",
+      value: (stats.todayPickups || 0) + (stats.todayDeliveries || 0) + (stats.todayHandovers || 0),
       icon: TruckIcon,
       color: '#14b8a6',
       bgColor: 'rgba(20, 184, 166, 0.1)',
-      subtitle: 'Scheduled for today',
-      trend: 'View calendar',
-      href: ROUTES.DELIVERIES,
+      subtitle: `${stats.todayPickups || 0} pickups · ${stats.todayDeliveries || 0} deliveries · ${stats.todayHandovers || 0} handovers`,
+      trend: 'Calendar',
+      href: ROUTES.CALENDAR,
     },
     ...(isAdmin() ? [
       {

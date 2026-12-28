@@ -540,8 +540,18 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
                               : 'Delivery'}
                           </span>
                         )}
-                        {!order.pickupRequired && !order.deliveryRequired && (
-                          <span className="text-gray-400 text-xs">Self-service</span>
+                        {order.shopHandoverRequired && (
+                          <span
+                            className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-purple-100 text-purple-800"
+                            title={order.expectedHandoverDate ? `Collect on ${new Date(order.expectedHandoverDate).toLocaleDateString()}` : 'Shop handover'}
+                          >
+                            🏪 {order.expectedHandoverDate
+                              ? new Date(order.expectedHandoverDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                              : 'Handover'}
+                          </span>
+                        )}
+                        {!order.pickupRequired && !order.deliveryRequired && !order.shopHandoverRequired && (
+                          <span className="text-gray-400 text-xs">Walk-in</span>
                         )}
                       </div>
                     </td>

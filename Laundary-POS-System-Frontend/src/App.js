@@ -29,8 +29,8 @@ import Reports from './pages/Reports';
 import OtherItems from './pages/OtherItems';
 import Discounts from './pages/Discounts';
 import Expenses from './pages/Expenses';
+import Calendar from './pages/Calendar';
 import PrinterSettings from './pages/PrinterSettings';
-import Deliveries from './pages/Deliveries';
 
 // Constants
 import { ROUTES } from './constants';
@@ -83,7 +83,8 @@ function App() {
 
                 {/* Order routes - accessible by admin and cashier */}
                 <Route path="/orders" element={<Orders />} />
-                <Route path={ROUTES.DELIVERIES} element={<Deliveries />} />
+                <Route path={ROUTES.CALENDAR} element={<Calendar />} />
+                <Route path="/deliveries" element={<Navigate to={ROUTES.CALENDAR} replace />} />
                 <Route path="/orders/new" element={<OrderFormPage />} />
                 <Route path="/orders/edit/:id" element={<OrderFormPage />} />
                 <Route path="/orders/:id" element={<OrderDetailsPage />} />

@@ -18,6 +18,7 @@ import {
   ExclamationTriangleIcon,
   ArrowLeftIcon,
   TrashIcon,
+  BuildingStorefrontIcon,
 } from '@heroicons/react/24/outline';
 import {
   getOrderStatusLabel,
@@ -48,7 +49,6 @@ const getCategoryPriceType = (service, category) => {
 import PaymentModal from '../components/orders/PaymentModal';
 import ReceiptModal from '../components/orders/ReceiptModal';
 import OrderStatusManager from '../components/orders/OrderStatusManager';
-import ConfirmItemsModal from '../components/orders/ConfirmItemsModal';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -71,7 +71,6 @@ const OrderDetailsPage = () => {
   const [activeTab, setActiveTab] = useState('details');
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
-  const [showConfirmItemsModal, setShowConfirmItemsModal] = useState(false);
 
   // Fetch order data
   const { data: orderData, isLoading, error, refetch } = useOrder(id);
@@ -222,6 +221,9 @@ Questions? Call us!`;
       if (order.expectedDeliveryDate) {
         chargesSection += `Delivery date: ${new Date(order.expectedDeliveryDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}\n`;
       }
+    }
+    if (order.shopHandoverRequired && order.expectedHandoverDate) {
+      chargesSection += `Collect from shop: ${new Date(order.expectedHandoverDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}\n`;
     }
     if (order.discountAmount > 0) {
       chargesSection += `Discount: -${formatOrderAmount(order.discountAmount)}\n`;
@@ -379,17 +381,6 @@ Continue with deletion?`)) {
 
             {/* Priority Quick Actions */}
             <div className="flex flex-wrap gap-3 mt-4">
-              {/* Confirm Items Button - Only for pickup orders */}
-              {order.pickupRequired && (order.status === 'pickup' || order.status === 'received') && !order.itemsConfirmed && (
-                <button
-                  onClick={() => setShowConfirmItemsModal(true)}
-                  className="inline-flex items-center px-4 py-2.5 text-sm font-semibold rounded-xl bg-yellow-500 text-white hover:bg-yellow-600 shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 animate-pulse"
-                >
-                  <ClipboardDocumentCheckIcon className="h-5 w-5 mr-2" />
-                  🔍 Confirm Items
-                </button>
-              )}
-              
               {order.balanceAmount > 0 && (
                 <button
                   onClick={handlePayment}
@@ -453,20 +444,6 @@ Continue with deletion?`)) {
           </div>
         </div>
 
-        {/* Warning for orders that need re-confirmation */}
-        {order.orderPhase === 'draft' && order.pickupRequired && order.itemsConfirmed === false && order.status === 'received' && (
-          <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-lg">
-            <div className="flex items-center">
-              <ExclamationTriangleIcon className="h-6 w-6 text-yellow-600 mr-3" />
-              <div>
-                <h3 className="text-sm font-bold text-yellow-900">Items Need Confirmation</h3>
-                <p className="text-xs text-yellow-700 mt-1">
-                  Items have been picked up but not confirmed yet. Please confirm the actual quantities to proceed.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Confirmation history display */}
         {order.confirmationHistory && order.confirmationHistory.difference && Math.abs(order.confirmationHistory.difference) > 0.01 && (
@@ -532,31 +509,6 @@ Continue with deletion?`)) {
             {/* Details Tab */}
             {activeTab === 'details' && (
               <div className="space-y-6">
-                {/* Pickup Order Confirmation Alert */}
-                {order.pickupRequired && !order.itemsConfirmed && (order.status === 'pickup' || order.status === 'received') && (
-                  <div className="bg-gradient-to-r from-yellow-50 to-amber-50 border-l-4 border-yellow-500 p-5 rounded-r-xl shadow-md">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <ClipboardDocumentCheckIcon className="h-7 w-7 text-yellow-600 mr-3 animate-bounce" />
-                        <div>
-                          <h3 className="text-base font-bold text-yellow-900">
-                            ⚠️ Action Required: Confirm Received Items
-                          </h3>
-                          <p className="text-sm text-yellow-800 mt-1">
-                            This is a pickup order with estimated quantities. Please confirm actual items received to send accurate details to customer.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => setShowConfirmItemsModal(true)}
-                        className="ml-4 inline-flex items-center px-5 py-3 text-sm font-bold rounded-xl bg-yellow-600 text-white hover:bg-yellow-700 shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 flex-shrink-0"
-                      >
-                        <ClipboardDocumentCheckIcon className="h-5 w-5 mr-2" />
-                        Confirm Now
-                      </button>
-                    </div>
-                  </div>
-                )}
 
                 {/* Enhanced Customer Information & Order Summary */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -612,7 +564,7 @@ Continue with deletion?`)) {
                         <p className="text-xs font-semibold text-gray-500 uppercase">📱 Manual SMS Messages:</p>
                         
                         {/* Pickup Scheduled SMS */}
-                        {order.pickupRequired && !order.itemsConfirmed && (
+                        {order.pickupRequired && order.status === 'pickup' && (
                           <button
                             type="button"
                             onClick={copyPickupScheduledSMS}
@@ -624,7 +576,7 @@ Continue with deletion?`)) {
                         )}
 
                         {/* Order Confirmed SMS */}
-                        {(!order.pickupRequired || order.itemsConfirmed) && (
+                        {(
                           <button
                             type="button"
                             onClick={copyOrderConfirmedSMS}
@@ -765,16 +717,6 @@ Continue with deletion?`)) {
                       Order Items
                     </h3>
                     <div className="flex items-center space-x-2">
-                      {order.pickupRequired && !order.itemsConfirmed && order.status === 'pickup' && (
-                        <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-yellow-100 text-yellow-800 border-2 border-yellow-300 shadow-sm">
-                          ⏳ Awaiting Confirmation
-                        </span>
-                      )}
-                      {order.itemsConfirmed && (
-                        <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-green-100 text-green-800 border-2 border-green-300 shadow-sm">
-                          ✅ Items Confirmed
-                        </span>
-                      )}
                       <span className="px-3 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
                         {order.items?.length || 0} Item{order.items?.length !== 1 ? 's' : ''}
                       </span>
@@ -842,8 +784,36 @@ Continue with deletion?`)) {
                 </div>
 
                 {/* Enhanced Pickup & Delivery Info */}
-                {(order.pickupRequired || order.deliveryRequired) && (
+                {(order.pickupRequired || order.deliveryRequired || order.shopHandoverRequired) && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {order.shopHandoverRequired && (
+                      <div className="bg-gradient-to-br from-purple-50 to-violet-100 border-2 border-purple-200 rounded-xl p-6 shadow-sm">
+                        <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center">
+                          <div className="h-8 w-8 rounded-lg bg-purple-600 flex items-center justify-center mr-2">
+                            <BuildingStorefrontIcon className="h-5 w-5 text-white" />
+                          </div>
+                          Shop Handover
+                        </h3>
+                        <div className="bg-white rounded-lg p-4 space-y-3">
+                          <div>
+                            <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Collection Date</p>
+                            <p className="text-sm font-bold text-purple-700">
+                              {order.expectedHandoverDate
+                                ? new Date(order.expectedHandoverDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })
+                                : 'Not scheduled'}
+                            </p>
+                          </div>
+                          {order.handedOverAt ? (
+                            <div className="pt-3 border-t border-gray-200">
+                              <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Handed Over</p>
+                              <p className="text-sm font-bold text-green-600">✓ {formatOrderDate(order.handedOverAt)}</p>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-gray-500 pt-3 border-t border-gray-200">Customer will collect at the shop. Mark the order complete when they do.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     {order.pickupRequired && (
                       <div className="bg-gradient-to-br from-orange-50 to-amber-100 border-2 border-orange-200 rounded-xl p-6 shadow-sm">
                         <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center">
@@ -854,6 +824,15 @@ Continue with deletion?`)) {
                         </h3>
                         <div className="bg-white rounded-lg p-4 space-y-3">
                           <div>
+                            <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Pickup Date</p>
+                            <p className="text-sm font-bold text-orange-700">
+                              {order.expectedPickupDate
+                                ? new Date(order.expectedPickupDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })
+                                : 'Not scheduled'}
+                              {order.status !== 'pickup' && <span className="ml-2 text-xs font-semibold text-green-600">✓ Picked up</span>}
+                            </p>
+                          </div>
+                          <div className="pt-3 border-t border-gray-200">
                             <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Address</p>
                             <p className="text-sm font-medium text-gray-900">
                               {[
@@ -1077,18 +1056,6 @@ Continue with deletion?`)) {
         />
       )}
 
-      {/* Confirm Items Modal */}
-      {showConfirmItemsModal && (
-        <ConfirmItemsModal
-          isOpen={showConfirmItemsModal}
-          onClose={() => setShowConfirmItemsModal(false)}
-          order={order}
-          onSuccess={() => {
-            setShowConfirmItemsModal(false);
-            refetch();
-          }}
-        />
-      )}
     </>
   );
 };

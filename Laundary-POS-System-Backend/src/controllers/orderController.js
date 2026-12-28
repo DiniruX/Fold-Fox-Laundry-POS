@@ -102,6 +102,9 @@ const createOrder = async (req, res) => {
       tags,
       isExpressService = false,
       expectedDeliveryDate,
+      shopHandoverRequired = false,
+      expectedHandoverDate,
+      expectedPickupDate,
       extraItems = [],
       discountId,
       noDiscount = false
@@ -130,16 +133,38 @@ const createOrder = async (req, res) => {
       });
     }
 
-    // Delivery date (required for delivery orders so it shows on the deliveries calendar)
-    let parsedDeliveryDate = null;
-    if (deliveryRequired) {
-      parsedDeliveryDate = expectedDeliveryDate ? new Date(expectedDeliveryDate) : null;
-      if (!parsedDeliveryDate || Number.isNaN(parsedDeliveryDate.getTime())) {
-        return res.status(400).json({
-          success: false,
-          message: 'A valid delivery date is required when delivery is enabled'
-        });
+    // How the customer gets the order back: delivery OR shop handover (not both)
+    const wantsDelivery = deliveryRequired === true || deliveryRequired === 'true';
+    const wantsHandover = shopHandoverRequired === true || shopHandoverRequired === 'true';
+    if (wantsDelivery && wantsHandover) {
+      return res.status(400).json({ success: false, message: 'Choose either delivery or shop handover, not both' });
+    }
+
+    const parseRequiredDate = (value, label) => {
+      const d = value ? new Date(value) : null;
+      if (!d || Number.isNaN(d.getTime())) {
+        const err = new Error(`A valid ${label} date is required`);
+        err.statusCode = 400;
+        throw err;
       }
+      return d;
+    };
+
+    let parsedDeliveryDate = null;
+    let parsedHandoverDate = null;
+    let parsedPickupDate = null;
+    try {
+      if (wantsDelivery) parsedDeliveryDate = parseRequiredDate(expectedDeliveryDate, 'delivery');
+      if (wantsHandover) parsedHandoverDate = parseRequiredDate(expectedHandoverDate, 'handover');
+      if (pickupRequired) {
+        // Pickup date defaults to today when not supplied
+        parsedPickupDate = expectedPickupDate ? parseRequiredDate(expectedPickupDate, 'pickup') : new Date();
+      }
+    } catch (dateError) {
+      if (dateError.statusCode === 400) {
+        return res.status(400).json({ success: false, message: dateError.message });
+      }
+      throw dateError;
     }
 
     // Validate and enrich order items with service details
@@ -303,25 +328,12 @@ const createOrder = async (req, res) => {
     const finalPickupAddress = pickupAddress || customer.address || {};
     const finalDeliveryAddress = deliveryAddress || customer.address || {};
 
-    // Determine initial status and phase based on pickup requirement
-    let initialStatus;
-    let initialPhase;
-    let itemsConfirmed;
-
-    // Explicitly check if pickup is required (handle undefined, null, false)
-    const isPickupOrder = pickupRequired === true;
-
-    if (isPickupOrder) {
-      // Pickup orders start in draft phase (needs confirmation after pickup)
-      initialStatus = 'pickup';
-      initialPhase = 'draft';
-      itemsConfirmed = false;
-    } else {
-      // Walk-in orders are auto-confirmed (items already received)
-      initialStatus = 'received';
-      initialPhase = 'confirmed';
-      itemsConfirmed = true;
-    }
+    // Every order is confirmed as soon as it is created. Pickup orders simply
+    // start at the "pickup" step; walk-ins start at "received".
+    const isPickupOrder = pickupRequired === true || pickupRequired === 'true';
+    const initialStatus = isPickupOrder ? 'pickup' : 'received';
+    const initialPhase = 'confirmed';
+    const itemsConfirmed = true;
 
     // Create order
     const orderData = {
@@ -336,8 +348,11 @@ const createOrder = async (req, res) => {
       serviceStatuses: Array.from(allServiceStatuses), // Add service statuses from all services
       pickupRequired: pickupRequired || false,
       pickupAddress: finalPickupAddress,
-      deliveryRequired: deliveryRequired || false,
+      deliveryRequired: wantsDelivery,
       deliveryAddress: finalDeliveryAddress,
+      shopHandoverRequired: wantsHandover,
+      expectedHandoverDate: wantsHandover ? parsedHandoverDate : null,
+      expectedPickupDate: isPickupOrder ? parsedPickupDate : null,
       subtotal,
       taxAmount,
       isExpressService,
@@ -354,7 +369,7 @@ const createOrder = async (req, res) => {
       balanceAmount: totalAmount,
       specialInstructions,
       tags: tags || [],
-      expectedDeliveryDate: deliveryRequired ? parsedDeliveryDate : null,
+      expectedDeliveryDate: wantsDelivery ? parsedDeliveryDate : null,
       createdBy: req.user.id,
       status: initialStatus,
       orderPhase: initialPhase,
@@ -369,9 +384,6 @@ const createOrder = async (req, res) => {
       Discount.updateOne({ _id: discountInfo.promotion }, { $inc: { usageCount: 1 } }).catch(() => {});
     }
 
-    // Log the created order phase for debugging
-    console.log(`[Order Creation] Order ${order.orderNumber} created with phase: ${order.orderPhase}, status: ${order.status}, itemsConfirmed: ${order.itemsConfirmed}`);
-
     // Update customer's order count and spend
     await Customer.findByIdAndUpdate(customer._id, {
       $inc: { 
@@ -380,13 +392,10 @@ const createOrder = async (req, res) => {
       }
     });
 
-    // Mark first order completed if this is their first order
-    // Only mark as completed after order is successfully created
-    if (!customer.firstOrderCompleted && !pickupRequired) {
-      // For walk-in orders, mark immediately since items are confirmed
+    // Orders are confirmed on creation, so the first-order flag is set right away
+    if (!customer.firstOrderCompleted) {
       await customer.markFirstOrderCompleted(order._id);
     }
-    // Note: For pickup orders, first order will be marked after confirmation
 
     // Send appropriate email to customer based on order type
     try {
@@ -448,42 +457,59 @@ const createOrder = async (req, res) => {
   }
 };
 
-// Deliveries calendar: delivery orders in a date window, plus unscheduled ones
+// Calendar: pickups, deliveries and shop handovers in a date window, plus
+// required ones that still have no date.
 const getDeliverySchedule = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
-    const base = {
-      isDeleted: { $ne: true },
-      deliveryRequired: true,
-      orderPhase: { $ne: 'cancelled' }
-    };
-
     const range = {};
     if (startDate) {
-      const s = new Date(startDate);
-      if (!Number.isNaN(s.getTime())) range.$gte = s;
+      const d = new Date(startDate);
+      if (!Number.isNaN(d.getTime())) range.$gte = d;
     }
     if (endDate) {
-      const e = new Date(endDate);
-      if (!Number.isNaN(e.getTime())) range.$lte = e;
+      const d = new Date(endDate);
+      if (!Number.isNaN(d.getTime())) range.$lte = d;
     }
+    const hasRange = Object.keys(range).length > 0;
 
-    const select = 'orderNumber customerInfo deliveryAddress status orderPhase totalAmount balanceAmount paidAmount expectedDeliveryDate actualDeliveryDate items.serviceName items.quantity items.weight createdAt specialInstructions';
+    const base = { isDeleted: { $ne: true }, orderPhase: { $ne: 'cancelled' } };
+    const select = 'orderNumber customerInfo pickupAddress deliveryAddress status orderPhase totalAmount balanceAmount paidAmount '
+      + 'pickupRequired expectedPickupDate deliveryRequired expectedDeliveryDate actualDeliveryDate shopHandoverRequired expectedHandoverDate handedOverAt '
+      + 'items.serviceName items.quantity items.weight createdAt specialInstructions';
 
-    const [scheduled, unscheduled] = await Promise.all([
-      Order.find({ ...base, expectedDeliveryDate: Object.keys(range).length ? range : { $ne: null } })
-        .select(select)
-        .sort({ expectedDeliveryDate: 1, createdAt: 1 })
-        .lean(),
-      Order.find({ ...base, status: { $ne: 'complete' }, $or: [{ expectedDeliveryDate: null }, { expectedDeliveryDate: { $exists: false } }] })
-        .select(select)
-        .sort({ createdAt: 1 })
-        .lean()
-    ]);
+    const TYPES = [
+      { type: 'pickup', flag: 'pickupRequired', dateField: 'expectedPickupDate', isDone: (o) => o.status !== 'pickup' },
+      { type: 'delivery', flag: 'deliveryRequired', dateField: 'expectedDeliveryDate', isDone: (o) => o.status === 'complete' || !!o.actualDeliveryDate },
+      { type: 'handover', flag: 'shopHandoverRequired', dateField: 'expectedHandoverDate', isDone: (o) => o.status === 'complete' || !!o.handedOverAt }
+    ];
 
-    res.json({ success: true, data: { scheduled, unscheduled } });
+    const orders = await Order.find({
+      ...base,
+      $or: TYPES.map(t => ({ [t.flag]: true }))
+    }).select(select).sort({ createdAt: 1 }).lean();
+
+    const events = [];
+    const unscheduled = [];
+    orders.forEach((order) => {
+      TYPES.forEach((t) => {
+        if (!order[t.flag]) return;
+        const date = order[t.dateField];
+        const done = t.isDone(order);
+        if (!date) {
+          if (!done) unscheduled.push({ type: t.type, order });
+          return;
+        }
+        const time = new Date(date).getTime();
+        if (hasRange && ((range.$gte && time < range.$gte.getTime()) || (range.$lte && time > range.$lte.getTime()))) return;
+        events.push({ type: t.type, date, done, order });
+      });
+    });
+    events.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+    res.json({ success: true, data: { events, unscheduled } });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to fetch delivery schedule', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to fetch schedule', error: error.message });
   }
 };
 
@@ -671,13 +697,6 @@ const updateOrder = async (req, res) => {
       });
     }
 
-    // If editing confirmed order, revert to draft for re-confirmation
-    if (existingOrder.orderPhase === 'confirmed' && existingOrder.pickupRequired) {
-      existingOrder.itemsConfirmed = false;
-      existingOrder.orderPhase = 'draft';
-      console.log(`Order ${existingOrder.orderNumber} reverted to draft for re-confirmation after edit`);
-    }
-
     // Pricing inputs are handled explicitly below, never assigned directly
     const { extraItems, discountId, noDiscount } = updateData;
     delete updateData.extraItems;
@@ -795,6 +814,35 @@ const updateOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'A delivery date is required when delivery is enabled' });
     }
 
+    // Shop handover (mutually exclusive with delivery)
+    if (updateData.shopHandoverRequired === false) existingOrder.expectedHandoverDate = null;
+    if (updateData.expectedHandoverDate !== undefined) {
+      const d = updateData.expectedHandoverDate ? new Date(updateData.expectedHandoverDate) : null;
+      if (d && Number.isNaN(d.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid handover date' });
+      }
+      existingOrder.expectedHandoverDate = existingOrder.shopHandoverRequired ? d : null;
+    }
+    if (existingOrder.deliveryRequired && existingOrder.shopHandoverRequired) {
+      return res.status(400).json({ success: false, message: 'Choose either delivery or shop handover, not both' });
+    }
+    if (existingOrder.shopHandoverRequired && !existingOrder.expectedHandoverDate) {
+      return res.status(400).json({ success: false, message: 'A handover date is required when shop handover is selected' });
+    }
+
+    // Pickup date
+    if (updateData.pickupRequired === false) existingOrder.expectedPickupDate = null;
+    if (updateData.expectedPickupDate !== undefined) {
+      const d = updateData.expectedPickupDate ? new Date(updateData.expectedPickupDate) : null;
+      if (d && Number.isNaN(d.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid pickup date' });
+      }
+      existingOrder.expectedPickupDate = existingOrder.pickupRequired ? d : null;
+    }
+    if (existingOrder.pickupRequired && !existingOrder.expectedPickupDate) {
+      existingOrder.expectedPickupDate = new Date();
+    }
+
     // Re-price extras and the discount against the (possibly new) subtotal
     try {
       if (extraItems !== undefined) {
@@ -904,6 +952,14 @@ const updateOrderStatus = async (req, res) => {
 
     await order.updateStatus(newStatus, staffId, notes);
 
+    // Stamp hand-back times when the order is closed manually
+    if (newStatus === 'complete') {
+      const now = new Date();
+      if (order.deliveryRequired && !order.actualDeliveryDate) order.actualDeliveryDate = now;
+      if (order.shopHandoverRequired && !order.handedOverAt) order.handedOverAt = now;
+      await order.save();
+    }
+
     // Handle phase transitions based on status changes
     // Transition to completed phase when order reaches final statuses
     if ((newStatus === 'deliver' || newStatus === 'complete') && order.orderPhase === 'processing') {
@@ -1003,8 +1059,19 @@ const addPayment = async (req, res) => {
 
     await order.addPayment(paymentData);
 
-    // Transition to processing phase when first payment is made
-    if (order.orderPhase === 'confirmed' && order.paidAmount > 0) {
+    // A fully paid order is finished: jump straight to complete from any status
+    if (order.balanceAmount <= 0) {
+      const now = new Date();
+      order.status = 'complete';
+      if (order.orderPhase !== 'completed') {
+        order.orderPhase = 'completed';
+        order.isEditable = false;
+      }
+      if (order.deliveryRequired && !order.actualDeliveryDate) order.actualDeliveryDate = now;
+      if (order.shopHandoverRequired && !order.handedOverAt) order.handedOverAt = now;
+      await order.save();
+    } else if (order.orderPhase === 'confirmed' && order.paidAmount > 0) {
+      // Transition to processing phase when first (partial) payment is made
       order.transitionPhase('processing', 'Payment received, order now in processing');
       await order.save();
     }

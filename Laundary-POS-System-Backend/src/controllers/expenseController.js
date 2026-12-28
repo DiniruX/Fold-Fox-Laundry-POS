@@ -3,12 +3,19 @@ const Expense = require('../models/Expense');
 const Staff = require('../models/Staff');
 
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+// Categories in use plus the suggested defaults, salary first, then alphabetical
+const listCategories = async () => {
+  const used = await Expense.distinct('category');
+  const all = new Set([...Expense.SUGGESTED_CATEGORIES, ...used.filter(Boolean)]);
+  return ['salary', ...[...all].filter(c => c !== 'salary').sort()];
+};
 const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 
 const pickExpenseFields = (body) => {
   const data = {};
-  if (body.category !== undefined) data.category = body.category;
+  if (body.category !== undefined) data.category = String(body.category || '').trim().replace(/\s+/g, ' ').toLowerCase();
   if (body.description !== undefined) data.description = String(body.description || '').trim();
   if (body.amount !== undefined) data.amount = Number(body.amount);
   if (body.date !== undefined) data.date = body.date ? new Date(body.date) : new Date();
@@ -29,8 +36,11 @@ const prepareExpense = async (data, existing = null) => {
   const category = data.category ?? existing?.category;
   const amount = data.amount ?? existing?.amount;
 
-  if (!category || !Expense.CATEGORIES.includes(category)) {
-    return `Category must be one of: ${Expense.CATEGORIES.join(', ')}`;
+  if (!category || category.length < 2) {
+    return 'Category is required (at least 2 characters)';
+  }
+  if (category.length > 40) {
+    return 'Category cannot exceed 40 characters';
   }
   if (amount === undefined || Number.isNaN(amount) || amount <= 0) {
     return 'Amount must be greater than 0';
@@ -90,7 +100,7 @@ const getExpenses = async (req, res) => {
     } = req.query;
 
     const filter = {};
-    if (category && Expense.CATEGORIES.includes(category)) filter.category = category;
+    if (category && category !== 'all') filter.category = String(category).trim().toLowerCase();
     if (staffId && mongoose.Types.ObjectId.isValid(staffId)) filter.staff = staffId;
     if (startDate || endDate) {
       filter.date = {};
@@ -134,13 +144,27 @@ const getExpenses = async (req, res) => {
           hasPrev: pageNum > 1
         },
         summary: filteredSummary,
-        categories: Expense.CATEGORIES,
+        categories: await listCategories(),
         paymentMethods: Expense.PAYMENT_METHODS
       }
     });
   } catch (error) {
     console.error('Get expenses error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch expenses' });
+  }
+};
+
+/**
+ * @desc    Categories available for the expense form (used + suggested)
+ * @route   GET /api/expenses/categories
+ * @access  Private (Admin only)
+ */
+const getExpenseCategories = async (req, res) => {
+  try {
+    res.json({ success: true, data: { categories: await listCategories() } });
+  } catch (error) {
+    console.error('Expense categories error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch expense categories' });
   }
 };
 
@@ -291,6 +315,7 @@ const deleteExpense = async (req, res) => {
 
 module.exports = {
   getExpenses,
+  getExpenseCategories,
   getExpenseSummary,
   getExpense,
   createExpense,

@@ -144,6 +144,23 @@ const orderSchema = new mongoose.Schema({
     city: String,
     notes: String
   },
+  // When we collect the items from the customer
+  expectedPickupDate: {
+    type: Date,
+    index: true
+  },
+  // Customer collects the finished order at the shop (alternative to delivery)
+  shopHandoverRequired: {
+    type: Boolean,
+    default: false
+  },
+  expectedHandoverDate: {
+    type: Date,
+    index: true
+  },
+  handedOverAt: {
+    type: Date
+  },
   deliveryRequired: {
     type: Boolean,
     default: false

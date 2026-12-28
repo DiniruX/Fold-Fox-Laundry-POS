@@ -8,7 +8,8 @@ import { staffAPI } from '../../services/api';
 import {
   useCreateExpense,
   useUpdateExpense,
-  EXPENSE_CATEGORY_OPTIONS,
+  useExpenseCategories,
+  getExpenseCategoryLabel,
   EXPENSE_PAYMENT_METHOD_OPTIONS,
 } from '../../services/expenseService';
 import { formatOrderAmount } from '../../services/orderService';
@@ -25,7 +26,7 @@ const currentMonth = () => {
 };
 
 const emptyValues = {
-  category: 'other',
+  category: '',
   staff: '',
   salaryPeriod: currentMonth(),
   description: '',
@@ -58,7 +59,11 @@ const ExpenseFormModal = ({ isOpen, onClose, expense = null, preset = null }) =>
 
   const category = watch('category');
   const selectedStaffId = watch('staff');
-  const isSalary = category === 'salary';
+  const normalizedCategory = String(category || '').trim().toLowerCase();
+  const isSalary = normalizedCategory === 'salary';
+
+  // Known categories (in use + suggested) offered as quick picks / autocomplete
+  const { data: knownCategories = [] } = useExpenseCategories();
 
   // Staff list for salary payments (admin-only endpoint)
   const { data: staffData, isLoading: isLoadingStaff } = useQuery({
@@ -79,7 +84,7 @@ const ExpenseFormModal = ({ isOpen, onClose, expense = null, preset = null }) =>
     if (!isOpen) return;
     if (expense) {
       reset({
-        category: expense.category || 'other',
+        category: expense.category ? getExpenseCategoryLabel(expense.category) : '',
         staff: expense.staff?._id || expense.staff || '',
         salaryPeriod: expense.salaryPeriod || currentMonth(),
         description: expense.description || '',
@@ -90,7 +95,7 @@ const ExpenseFormModal = ({ isOpen, onClose, expense = null, preset = null }) =>
         notes: expense.notes || '',
       });
     } else {
-      reset({ ...emptyValues, date: toDateInput(), salaryPeriod: currentMonth(), category: preset || 'other' });
+      reset({ ...emptyValues, date: toDateInput(), salaryPeriod: currentMonth(), category: preset ? getExpenseCategoryLabel(preset) : '' });
     }
   }, [isOpen, expense, preset, reset]);
 
@@ -105,7 +110,7 @@ const ExpenseFormModal = ({ isOpen, onClose, expense = null, preset = null }) =>
 
   const onSubmit = async (values) => {
     const payload = {
-      category: values.category,
+      category: String(values.category || '').trim().toLowerCase(),
       description: values.description?.trim() || '',
       amount: parseFloat(values.amount),
       date: values.date,
@@ -113,7 +118,7 @@ const ExpenseFormModal = ({ isOpen, onClose, expense = null, preset = null }) =>
       reference: values.reference?.trim() || '',
       notes: values.notes?.trim() || '',
     };
-    if (values.category === 'salary') {
+    if (String(values.category || '').trim().toLowerCase() === 'salary') {
       payload.staff = values.staff;
       payload.salaryPeriod = values.salaryPeriod || '';
     }
@@ -136,14 +141,34 @@ const ExpenseFormModal = ({ isOpen, onClose, expense = null, preset = null }) =>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#233d4d] mb-2">
-              Category <span className="text-[#fe7f2d]">*</span>
-            </label>
-            <select {...register('category', { required: true })} className={selectClass}>
-              {EXPENSE_CATEGORY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+            <Input
+              label="Category"
+              required
+              list="expense-category-suggestions"
+              placeholder="e.g. Utilities, Rent, Packaging..."
+              {...register('category', {
+                required: 'Category is required',
+                minLength: { value: 2, message: 'At least 2 characters' },
+                maxLength: { value: 40, message: 'Cannot exceed 40 characters' },
+              })}
+              error={errors.category?.message}
+              helperText={isSalary ? 'Salary payments are linked to a staff member' : 'Type a new category or pick one below'}
+            />
+            <datalist id="expense-category-suggestions">
+              {knownCategories.map((c) => <option key={c} value={getExpenseCategoryLabel(c)} />)}
+            </datalist>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {knownCategories.slice(0, 12).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setValue('category', getExpenseCategoryLabel(c), { shouldValidate: true })}
+                  className={`px-2 py-1 text-xs font-semibold rounded-md border transition-colors ${normalizedCategory === c ? 'bg-[#fe7f2d] text-white border-[#fe7f2d]' : 'bg-white text-gray-600 border-gray-200 hover:border-orange-300'}`}
+                >
+                  {getExpenseCategoryLabel(c)}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
           <Input
             label="Date"

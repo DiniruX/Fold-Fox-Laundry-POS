@@ -2,7 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { ordersAPI } from './api';
 
 export const DELIVERY_QUERY_KEYS = {
-  SCHEDULE: 'deliverySchedule',
+  SCHEDULE: 'calendarSchedule',
+};
+
+export const SCHEDULE_TYPES = {
+  pickup: { key: 'pickup', label: 'Pickup', plural: 'Pickups', emoji: '📦', color: '#3b82f6', chip: 'bg-blue-100 text-blue-800', doneLabel: 'Picked up', actionLabel: 'Mark picked up', nextStatus: 'received' },
+  delivery: { key: 'delivery', label: 'Delivery', plural: 'Deliveries', emoji: '🚚', color: '#14b8a6', chip: 'bg-teal-100 text-teal-800', doneLabel: 'Delivered', actionLabel: 'Mark delivered', nextStatus: 'complete' },
+  handover: { key: 'handover', label: 'Shop handover', plural: 'Shop handovers', emoji: '🏪', color: '#8b5cf6', chip: 'bg-purple-100 text-purple-800', doneLabel: 'Handed over', actionLabel: 'Mark handed over', nextStatus: 'complete' },
 };
 
 export const toDateKey = (date) => {
@@ -40,8 +46,9 @@ export const describeDay = (date) => {
 };
 
 /**
- * Delivery orders scheduled between two dates (inclusive, local days), plus
- * delivery orders that still have no date.
+ * Pickups, deliveries and shop handovers scheduled between two dates
+ * (inclusive, local days), plus required ones that still have no date.
+ * Each event: { type, date, done, order }.
  */
 export const useDeliverySchedule = (rangeStart, rangeEnd) => {
   const startDate = startOfDay(rangeStart).toISOString();
@@ -51,18 +58,18 @@ export const useDeliverySchedule = (rangeStart, rangeEnd) => {
     queryKey: [DELIVERY_QUERY_KEYS.SCHEDULE, startDate, endDate],
     queryFn: () => ordersAPI.getDeliverySchedule({ startDate, endDate }),
     select: (response) => {
-      const data = response.data.data || { scheduled: [], unscheduled: [] };
+      const data = response.data.data || { events: [], unscheduled: [] };
       const byDay = {};
-      data.scheduled.forEach((order) => {
-        const key = toDateKey(order.expectedDeliveryDate);
+      (data.events || []).forEach((event) => {
+        const key = toDateKey(event.date);
         if (!byDay[key]) byDay[key] = [];
-        byDay[key].push(order);
+        byDay[key].push(event);
       });
-      return { ...data, byDay };
+      return { events: data.events || [], unscheduled: data.unscheduled || [], byDay };
     },
     staleTime: 60 * 1000,
     placeholderData: (previous) => previous,
   });
 };
 
-export default { useDeliverySchedule, toDateKey, addDays, describeDay };
+export default { useDeliverySchedule, toDateKey, addDays, describeDay, SCHEDULE_TYPES };
