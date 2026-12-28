@@ -31,6 +31,8 @@ import Button from '../ui/Button';
 import Input from '../ui/Input';
 import LoadingSpinner from '../ui/LoadingSpinner';
 import { useAuth } from '../../hooks/useAuth';
+import toast from 'react-hot-toast';
+import { fetchOrdersForPrint, printOrderReceipts } from '../../services/printService';
 
 // Helper function to get order phase label and styling
 const getOrderPhaseInfo = (phase) => {
@@ -60,6 +62,7 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
 
   const [selectedOrders, setSelectedOrders] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
+  const [printingIds, setPrintingIds] = useState([]); // orders currently being printed
 
   // Get current user for role check
   const { user } = useAuth();
@@ -155,19 +158,49 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
     }
   };
 
+  // Print receipts for the given orders as one job, each on its own sheet
+  const printReceipts = async (ids) => {
+    if (ids.length === 0 || printingIds.length > 0) return;
+    if (ids.length > 5 && !window.confirm(`Print ${ids.length} receipts? Each one prints on its own sheet.`)) return;
+
+    const bulk = ids.length > 1;
+    setPrintingIds(ids);
+    const toastId = toast.loading(bulk ? `Preparing ${ids.length} receipts...` : 'Preparing receipt...');
+    try {
+      const fullOrders = await fetchOrdersForPrint(ids);
+      if (fullOrders.length === 0) throw new Error('Could not load the selected orders');
+      const result = await printOrderReceipts(fullOrders);
+      const what = bulk ? `${fullOrders.length} receipts (${result.sheets} sheets)` : 'Receipt';
+      if (result.method === 'agent') {
+        toast.success(`${what} sent to ${result.printer || 'printer'}`, { id: toastId });
+      } else {
+        toast(`${what} opened in the browser print dialog${result.fellBack ? ' (Print Agent not running)' : ''}`, { id: toastId, icon: '!' });
+      }
+      if (fullOrders.length < ids.length) {
+        toast.error(`${ids.length - fullOrders.length} order(s) could not be loaded and were skipped`);
+      }
+      if (bulk) setSelectedOrders([]);
+      refetch(); // refresh print counts (REPRINT marking)
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Printing failed', { id: toastId });
+    } finally {
+      setPrintingIds([]);
+    }
+  };
+
   // Handle bulk actions
-  const handleBulkAction = (action) => {
-    if (selectedOrders.length === 0) {
-      alert('Please select orders first');
+  const handleBulkAction = (action, ids = selectedOrders) => {
+    if (ids.length === 0) {
+      toast.error('Please select orders first');
       return;
     }
 
     switch (action) {
       case 'print':
-        console.log('Print selected orders:', selectedOrders);
+        printReceipts(ids);
         break;
       case 'export':
-        console.log('Export selected orders:', selectedOrders);
+        console.log('Export selected orders:', ids);
         break;
       default:
         break;
@@ -393,13 +426,17 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
             </span>
             <div className="flex items-center space-x-2">
               <Button
-                variant="outline"
                 size="sm"
                 onClick={() => handleBulkAction('print')}
+                loading={printingIds.length > 1}
+                disabled={printingIds.length > 0}
                 className="flex items-center"
+                title="Print each selected order's receipt on its own sheet"
               >
-                <PrinterIcon className="h-4 w-4 mr-1" />
-                Print
+                {printingIds.length <= 1 && <PrinterIcon className="h-4 w-4 mr-1" />}
+                {printingIds.length > 1
+                  ? 'Printing...'
+                  : `Print ${selectedOrders.length} receipt${selectedOrders.length !== 1 ? 's' : ''}`}
               </Button>
               <Button
                 variant="outline"
@@ -615,8 +652,9 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
                               e.stopPropagation();
                               handleBulkAction('print', [order._id]);
                             }}
-                            className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition-colors"
-                            title="Print Order"
+                            disabled={printingIds.length > 0}
+                            className={`p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-40 ${printingIds.includes(order._id) ? 'animate-pulse text-orange-500' : ''}`}
+                            title="Print receipt"
                           >
                             <PrinterIcon className="h-4 w-4" />
                           </button>

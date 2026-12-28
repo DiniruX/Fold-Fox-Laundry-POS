@@ -125,18 +125,51 @@ export async function printPages(pages, { settings = loadPrinterSettings(), jobN
 }
 
 /**
+ * Print several orders' receipts as ONE print job. Every receipt starts on its
+ * own sheet (each page ends with a form feed), and one job means the printer
+ * never interleaves them. Each order is then recorded (later copies say REPRINT).
+ * @returns {Promise<{ method, printer?, fellBack?, sheets: number, printCounts: object }>}
+ */
+export async function printOrderReceipts(orders, { settings = loadPrinterSettings() } = {}) {
+  const pages = orders.flatMap((order) => buildReceipt(order, {
+    isReprint: (Number(order.printCount) || 0) > 0,
+    settings,
+  }).pages);
+  const jobName = orders.length === 1
+    ? `Receipt ${orders[0].orderNumber || ''}`.trim()
+    : `${orders.length} receipts`;
+  const result = await printPages(pages, { settings, jobName });
+
+  // Printing succeeded; the audit counters are best-effort
+  const logged = await Promise.allSettled(orders.map((o) => ordersAPI.logPrint(o._id)));
+  const printCounts = {};
+  logged.forEach((r, i) => {
+    if (r.status === 'fulfilled') printCounts[orders[i]._id] = r.value?.data?.data?.printCount;
+  });
+  return { ...result, sheets: pages.length, printCounts };
+}
+
+/**
  * Print an order's receipt and record it (copies after the first say REPRINT).
  * @returns {Promise<{ method, printer?, fellBack?, printCount?: number }>}
  */
 export async function printOrderReceipt(order, { settings = loadPrinterSettings() } = {}) {
-  const isReprint = (Number(order.printCount) || 0) > 0;
-  const { pages } = buildReceipt(order, { isReprint, settings });
-  const result = await printPages(pages, { settings, jobName: `Receipt ${order.orderNumber || ''}`.trim() });
+  const result = await printOrderReceipts([order], { settings });
+  return { ...result, printCount: result.printCounts[order._id] };
+}
 
-  try {
-    const { data } = await ordersAPI.logPrint(order._id);
-    return { ...result, printCount: data?.data?.printCount };
-  } catch {
-    return result; // printing succeeded; the audit counter is best-effort
-  }
+/** Load full orders (items, services, payments) for printing, a few at a time. */
+export async function fetchOrdersForPrint(ids, { concurrency = 4 } = {}) {
+  const results = new Array(ids.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < ids.length) {
+      const i = next;
+      next += 1;
+      const response = await ordersAPI.getById(ids[i]);
+      results[i] = response.data?.data?.order;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
+  return results.filter(Boolean);
 }
