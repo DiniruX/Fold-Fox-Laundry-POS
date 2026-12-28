@@ -37,11 +37,11 @@ export const DEFAULT_PRINTER_SETTINGS = {
   quality: 'draft', // 'draft' (fast, good for carbon copies) or 'nlq' (letter quality)
   copies: 1, // passes; a 3-ply set already gives 3 copies per pass
   leftMarginCols: 0,
-  // 0 = the printer's Auto tear off moves each receipt to the tear bar and pulls
-  // the paper back before the next one, so printing starts at the top of the sheet.
-  // Only needed with Auto tear off OFF: the print-head-to-tear-bar distance,
-  // left blank at the top of each sheet so receipts end at the tear bar.
-  tearGapIn: 0,
+  // Distance from the perforation down to the first printed line. The LQ-310
+  // never prints right at the perforation (with Auto tear off it starts about
+  // 1/4-1/3" below it), so this space is subtracted from the usable page to keep
+  // the last line above the next perforation.
+  topOffsetIn: 0.375,
   topMarginLines: 0,
   bottomMarginLines: 1,
   copyNote: 'Top copy: CUSTOMER   |   2nd & 3rd copies: SHOP',
@@ -52,6 +52,9 @@ export const DEFAULT_PRINTER_SETTINGS = {
 export const loadPrinterSettings = () => {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    // v1 called this "tearGapIn"; keep a non-zero value someone tuned, else use the new default
+    if (stored.topOffsetIn === undefined && Number(stored.tearGapIn) > 0) stored.topOffsetIn = Number(stored.tearGapIn);
+    delete stored.tearGapIn;
     return { ...DEFAULT_PRINTER_SETTINGS, ...stored };
   } catch {
     return { ...DEFAULT_PRINTER_SETTINGS };
@@ -79,15 +82,15 @@ export const getPageGeometry = (settings = loadPrinterSettings()) => {
   const leftMarginCols = Math.max(0, Number(settings.leftMarginCols) || 0);
   const topMarginLines = Math.max(0, Number(settings.topMarginLines) || 0);
   const bottomMarginLines = Math.max(0, Number(settings.bottomMarginLines) || 0);
-  const tearGapIn = Math.min(Math.max(Number(settings.tearGapIn) || 0, 0), heightIn / 2);
+  const topOffsetIn = Math.min(Math.max(Number(settings.topOffsetIn) || 0, 0), heightIn / 2);
 
   const pageLines = Math.round(heightIn * lpi); // ESC C n uses this
-  const gapLines = Math.round(tearGapIn * lpi); // unprinted: head is below the tear bar
+  const offsetLines = Math.round(topOffsetIn * lpi); // unprinted space below the perforation
   const columns = Math.floor(MAX_PRINT_WIDTH_IN * cpi) - leftMarginCols;
-  const bodyLines = Math.max(10, pageLines - gapLines - topMarginLines - bottomMarginLines);
+  const bodyLines = Math.max(10, pageLines - offsetLines - topMarginLines - bottomMarginLines);
 
   return {
-    cpi, lpi, heightIn, pageLines, gapLines, tearGapIn, columns, bodyLines,
+    cpi, lpi, heightIn, pageLines, offsetLines, topOffsetIn, columns, bodyLines,
     leftMarginCols, topMarginLines, bottomMarginLines,
   };
 };

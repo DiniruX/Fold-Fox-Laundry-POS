@@ -39,7 +39,7 @@ export const receiptCss = (settings, { forPaper = false } = {}) => {
       box-sizing: border-box;
       width: 9.5in;
       height: ${g.heightIn}in;
-      padding: ${(g.gapLines + g.topMarginLines) * lineHeightIn}in 0 0 ${tractorMarginIn + g.leftMarginCols / g.cpi}in;
+      padding: ${(g.offsetLines + g.topMarginLines) * lineHeightIn}in 0 0 ${tractorMarginIn + g.leftMarginCols / g.cpi}in;
       overflow: hidden;
       position: relative;
       ${forPaper ? 'page-break-after: always; break-after: page;' : ''}

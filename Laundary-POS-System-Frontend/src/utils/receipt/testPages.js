@@ -20,9 +20,9 @@ export function buildAlignmentPage(settings) {
   const info = [
     'ALIGNMENT TEST',
     `${g.cpi} cpi, ${g.lpi} lpi, ${g.columns} columns, page ${g.heightIn}" = ${g.pageLines} lines`,
-    `Margins: top ${g.topMarginLines}, bottom ${g.bottomMarginLines}, left ${g.leftMarginCols} col${g.gapLines ? `, tear-bar gap ${g.tearGapIn}"` : ''}`,
-    'The last column number should sit inside the right edge of the paper,',
-    'and the LAST LINE just above the perforation (adjust top/bottom margins).',
+    `Top offset ${g.topOffsetIn}" (${g.offsetLines} lines), top ${g.topMarginLines}, bottom ${g.bottomMarginLines}, left ${g.leftMarginCols} col`,
+    'LAST LINE on the next sheet -> increase Top offset by 0.125.',
+    'Gap between LAST LINE and the perforation -> decrease it.',
     'With Auto tear off ON the perforation then moves to the tear bar.',
   ];
 

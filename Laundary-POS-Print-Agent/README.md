@@ -27,10 +27,11 @@ POS (Chrome)  --HTTP-->  Print Agent (127.0.0.1:9311)  --RAW-->  Windows spooler
    **Auto tear off ON** and set the tractor **page length to 5.5"**. After each
    receipt the printer moves the perforation to the tear bar, then pulls the
    paper back to the top of the next sheet before the next receipt, so no
-   paper is wasted. Keep **Tear-bar gap at 0** in Settings → Printer.
+   paper is wasted.
 7. Load the 3-ply paper with a perforation just above the print head and click
-   **Alignment page**. Adjust the top and bottom margins until the last line
-   prints just above the perforation. If the tear lands off the perforation,
+   **Alignment page**. If its last line lands on the next sheet, raise **Top
+   offset** in Settings → Printer (0.375" by default; 0.125" = 1 line); if
+   there's space under it, lower it. If the tear lands off the perforation,
    adjust the printer's own tear-off position.
 
 To remove the agent, run **`uninstall.bat`**.
@@ -69,6 +70,6 @@ back in to Windows.
 |---|---|
 | POS shows "Print Agent is not reachable" | Run `install.bat` again and check `agent.log`. In Chrome site settings, make sure "Local network access" is allowed for the POS site. |
 | "Cannot open printer" | The printer name changed. Pick it again in Settings → Printer. |
-| Prints drift down the page | Check the printer's tractor page length is 5.5", reload the paper at the top of a sheet, then fine-tune the margins with the alignment page. |
+| Prints drift down the page | Check the printer's tractor page length is 5.5", reload the paper at the top of a sheet, then fine-tune the Top offset with the alignment page. |
 | Faint third copy | Use **Draft** quality and set the paper-thickness lever to the 3-ply position. |
 | Works on macOS/Linux for testing | The agent falls back to CUPS (`lp -o raw`). |

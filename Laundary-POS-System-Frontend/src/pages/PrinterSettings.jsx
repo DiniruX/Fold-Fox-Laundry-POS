@@ -256,13 +256,13 @@ const PrinterSettings = () => {
                 hint="3-ply paper gives 3 copies per pass"
               />
               <NumberField
-                label="Tear-bar gap (inches)"
-                value={settings.tearGapIn}
-                onChange={set('tearGapIn')}
+                label="Top offset (inches)"
+                value={settings.topOffsetIn}
+                onChange={set('topOffsetIn')}
                 min={0}
-                max={3}
-                step={0.1}
-                hint="Keep 0 with Auto tear off ON"
+                max={2}
+                step={0.125}
+                hint="Perforation to first line. Raise if the last line spills"
               />
               <NumberField label="Top margin (lines)" value={settings.topMarginLines} onChange={set('topMarginLines')} min={0} max={10} />
               <NumberField label="Bottom margin (lines)" value={settings.bottomMarginLines} onChange={set('bottomMarginLines')} min={0} max={10} />
@@ -270,7 +270,7 @@ const PrinterSettings = () => {
             </div>
             <p className="text-xs text-gray-500">
               {geometry.columns} columns x {geometry.bodyLines} lines per {geometry.heightIn}&quot; page
-              ({geometry.tearGapIn > 0 ? `printing starts ${geometry.tearGapIn}" down, ` : ''}the thank-you footer always sits at the bottom).
+              (the thank-you footer always sits at the bottom, ending just above the perforation).
               Long orders continue on the next page automatically.
             </p>
           </Section>
@@ -318,7 +318,7 @@ const PrinterSettings = () => {
               <li>Copy the <code>Laundary-POS-Print-Agent</code> folder to <code>C:\FoldFoxPrintAgent</code> and double-click <code>install.bat</code>. It starts with Windows from then on.</li>
               <li>Open this page in Chrome, choose <strong>Allow</strong> if asked about local device access, pick the LQ-310 above and save.</li>
               <li>On the printer (Default Settings mode), turn <strong>Auto tear off ON</strong> and set the tractor <strong>page length to 5.5&quot;</strong>. After each receipt the printer moves the perforation to the tear bar, then pulls the paper back before the next one, so no paper is wasted.</li>
-              <li>Load the 3-ply paper with a perforation just above the print head and print the <strong>Alignment page</strong>. Adjust the top/bottom margins until the last line sits just above the perforation. If the tear lands off the perforation, adjust the printer&apos;s own tear-off position.</li>
+              <li>Load the 3-ply paper with a perforation just above the print head and print the <strong>Alignment page</strong>. If its LAST LINE goes onto the next sheet, raise the <strong>Top offset</strong> (0.125&quot; = 1 line); if there is space under it, lower it. If the tear lands off the perforation, adjust the printer&apos;s own tear-off position.</li>
             </ol>
           </Section>
         </div>
