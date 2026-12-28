@@ -37,10 +37,11 @@ export const DEFAULT_PRINTER_SETTINGS = {
   quality: 'draft', // 'draft' (fast, good for carbon copies) or 'nlq' (letter quality)
   copies: 1, // passes; a 3-ply set already gives 3 copies per pass
   leftMarginCols: 0,
-  // Paper is loaded with the perforation at the tear bar; the print head sits
-  // this far below it, so printing starts this far down each sheet. After a
-  // receipt the perforation is back at the tear bar and the next one can start.
-  tearGapIn: 1.5,
+  // 0 = the printer's Auto tear off moves each receipt to the tear bar and pulls
+  // the paper back before the next one, so printing starts at the top of the sheet.
+  // Only needed with Auto tear off OFF: the print-head-to-tear-bar distance,
+  // left blank at the top of each sheet so receipts end at the tear bar.
+  tearGapIn: 0,
   topMarginLines: 0,
   bottomMarginLines: 1,
   copyNote: 'Top copy: CUSTOMER   |   2nd & 3rd copies: SHOP',

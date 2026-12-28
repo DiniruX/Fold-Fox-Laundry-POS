@@ -262,7 +262,7 @@ const PrinterSettings = () => {
                 min={0}
                 max={3}
                 step={0.1}
-                hint="Print head to tear bar distance"
+                hint="Keep 0 with Auto tear off ON"
               />
               <NumberField label="Top margin (lines)" value={settings.topMarginLines} onChange={set('topMarginLines')} min={0} max={10} />
               <NumberField label="Bottom margin (lines)" value={settings.bottomMarginLines} onChange={set('bottomMarginLines')} min={0} max={10} />
@@ -270,7 +270,7 @@ const PrinterSettings = () => {
             </div>
             <p className="text-xs text-gray-500">
               {geometry.columns} columns x {geometry.bodyLines} lines per {geometry.heightIn}&quot; page
-              (printing starts {geometry.tearGapIn}&quot; down, the thank-you footer always sits at the bottom).
+              ({geometry.tearGapIn > 0 ? `printing starts ${geometry.tearGapIn}" down, ` : ''}the thank-you footer always sits at the bottom).
               Long orders continue on the next page automatically.
             </p>
           </Section>
@@ -317,8 +317,8 @@ const PrinterSettings = () => {
               <li>Install Node.js (LTS) from nodejs.org.</li>
               <li>Copy the <code>Laundary-POS-Print-Agent</code> folder to <code>C:\FoldFoxPrintAgent</code> and double-click <code>install.bat</code>. It starts with Windows from then on.</li>
               <li>Open this page in Chrome, choose <strong>Allow</strong> if asked about local device access, pick the LQ-310 above and save.</li>
-              <li>On the printer, turn <strong>Auto tear off OFF</strong> (Default Settings mode). The POS already ends every receipt with the perforation at the tear bar.</li>
-              <li>Load the 3-ply paper with a perforation <strong>at the tear bar</strong>, print the <strong>Alignment page</strong>, and adjust the <strong>tear-bar gap</strong> until the last line sits just above the perforation. From then on, tear and print, with no feeding needed.</li>
+              <li>On the printer (Default Settings mode), turn <strong>Auto tear off ON</strong> and set the tractor <strong>page length to 5.5&quot;</strong>. After each receipt the printer moves the perforation to the tear bar, then pulls the paper back before the next one, so no paper is wasted.</li>
+              <li>Load the 3-ply paper with a perforation just above the print head and print the <strong>Alignment page</strong>. Adjust the top/bottom margins until the last line sits just above the perforation. If the tear lands off the perforation, adjust the printer&apos;s own tear-off position.</li>
             </ol>
           </Section>
         </div>

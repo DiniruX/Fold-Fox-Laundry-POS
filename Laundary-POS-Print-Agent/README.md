@@ -23,14 +23,15 @@ POS (Chrome)  --HTTP-->  Print Agent (127.0.0.1:9311)  --RAW-->  Windows spooler
    - starts the agent and lists the printers it can see.
 5. In the POS open **Settings → Printer**. If Chrome asks to access local
    devices, click **Allow**. Select the LQ-310, then **Save**.
-6. On the printer, turn **Auto tear off OFF** in Default Settings mode (see the
-   LQ-310 user guide). The POS handles the tear position itself.
-7. Load the 3-ply paper with a perforation **at the tear bar** and click
-   **Alignment page**. Adjust the **tear-bar gap** (the distance from the print
-   head to the tear bar, 1.5" by default) until the last line prints just above
-   the perforation. Each receipt then starts at the print head, keeps its
-   thank-you footer at the bottom of the half sheet, and ends with the next
-   perforation at the tear bar: tear it off and the next one is ready.
+6. On the printer, in Default Settings mode (see the LQ-310 user guide), turn
+   **Auto tear off ON** and set the tractor **page length to 5.5"**. After each
+   receipt the printer moves the perforation to the tear bar, then pulls the
+   paper back to the top of the next sheet before the next receipt, so no
+   paper is wasted. Keep **Tear-bar gap at 0** in Settings → Printer.
+7. Load the 3-ply paper with a perforation just above the print head and click
+   **Alignment page**. Adjust the top and bottom margins until the last line
+   prints just above the perforation. If the tear lands off the perforation,
+   adjust the printer's own tear-off position.
 
 To remove the agent, run **`uninstall.bat`**.
 
@@ -68,6 +69,6 @@ back in to Windows.
 |---|---|
 | POS shows "Print Agent is not reachable" | Run `install.bat` again and check `agent.log`. In Chrome site settings, make sure "Local network access" is allowed for the POS site. |
 | "Cannot open printer" | The printer name changed. Pick it again in Settings → Printer. |
-| Prints drift down the page | Make sure Auto tear off is OFF, reload the paper with a perforation at the tear bar, then fine-tune the tear-bar gap with the alignment page. |
+| Prints drift down the page | Check the printer's tractor page length is 5.5", reload the paper at the top of a sheet, then fine-tune the margins with the alignment page. |
 | Faint third copy | Use **Draft** quality and set the paper-thickness lever to the 3-ply position. |
 | Works on macOS/Linux for testing | The agent falls back to CUPS (`lp -o raw`). |
