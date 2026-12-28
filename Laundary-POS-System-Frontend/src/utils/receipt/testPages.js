@@ -19,9 +19,9 @@ export function buildAlignmentPage(settings) {
   const page = [line(tens), line(ones)];
   const info = [
     'ALIGNMENT TEST',
-    `${g.cpi} cpi, ${g.lpi} lpi, ${g.columns} columns, page ${g.heightIn}" = ${g.pageLines} lines`,
-    `Top offset ${g.topOffsetIn}" (${g.offsetLines} lines), top ${g.topMarginLines}, bottom ${g.bottomMarginLines}, left ${g.leftMarginCols} col`,
-    'LAST LINE on the next sheet -> increase Top offset by 0.125.',
+    `${g.cpi} cpi, line spacing ${g.lineSpacing}/180", ${g.columns} columns, page ${g.heightIn}" = ${g.linesPerPage} lines`,
+    `Top offset ${g.topOffsetIn}", top ${g.topMarginLines}, bottom ${g.bottomMarginLines}, left ${g.leftMarginCols} col`,
+    'LAST LINE on the next sheet -> increase Top offset (or Bottom margin).',
     'Gap between LAST LINE and the perforation -> decrease it.',
     'With Auto tear off ON the perforation then moves to the tear bar.',
   ];

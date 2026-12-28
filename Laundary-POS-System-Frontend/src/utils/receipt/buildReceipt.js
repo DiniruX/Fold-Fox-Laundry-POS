@@ -55,7 +55,7 @@ const titleRule = (title, width) => {
 // Sections
 // ---------------------------------------------------------------------------
 
-function header(width, { isReprint, title }) {
+function header(width, { title }) {
   const name = toAscii(BUSINESS.name).toUpperCase();
   const maxWideChars = Math.floor(width / 2);
   const wideName = name.length <= maxWideChars ? name : name.slice(0, maxWideChars);
@@ -67,7 +67,7 @@ function header(width, { isReprint, title }) {
     .filter(Boolean)
     .join('   |   ');
   if (contact) lines.push(line(center(contact, width)));
-  lines.push(titleRule(isReprint ? `${title} - REPRINT` : title, width));
+  lines.push(titleRule(title, width));
   return lines;
 }
 
@@ -242,48 +242,58 @@ function footer(width, settings) {
 // Pagination
 // ---------------------------------------------------------------------------
 
-// Fixed 12-char placeholder so "Page 10 of 12"-style labels never widen the line.
-const PAGE_TOKEN = '{{PAGE_NO}}_';
+const TABLE_TOP_MARGIN = 1; // blank line(s) between the order info and the item table
 
-function continuationHeader(order, width) {
-  return [
-    [seg(spread(`${toAscii(BUSINESS.name)} - Receipt ${order.orderNumber || ''} (continued)`, PAGE_TOKEN, width), { b: true })],
-    rule('-', width),
-  ];
-}
+/**
+ * Every sheet: full header, item rows, and a footer block pinned to the bottom.
+ * The last sheet's footer carries the totals; earlier sheets say "continued".
+ */
+function paginate({ rows, capacity, headerFor, tableHead, lastFooter, contFooterFor }) {
+  const fixed = headerFor(1, 1).length + TABLE_TOP_MARGIN + tableHead.length;
+  const availLast = capacity - fixed - lastFooter.length;
+  const availCont = capacity - fixed - contFooterFor(1, 2).length;
+  const size = (rs) => rs.reduce((n, r) => n + r.length, 0);
 
-function paginate({ order, width, capacity, head, tableHead, rows, tail, footerLines }) {
-  const contHead = continuationHeader(order, width);
-  const contLine = line(padLeft('... continued on next page', width));
-  const pages = [];
-  let page = [...head, ...tableHead];
-
-  rows.forEach((row) => {
-    if (page.length + row.length > capacity - 1) {
-      pages.push([...page, contLine]);
-      page = [...contHead, ...tableHead];
+  const sheets = [];
+  let i = 0;
+  for (;;) {
+    const remaining = rows.slice(i);
+    if (size(remaining) <= availLast) {
+      sheets.push(remaining);
+      break;
     }
-    page.push(...row);
-  });
-
-  if (page.length + tail.length + footerLines.length > capacity) {
-    pages.push([...page, contLine]);
-    page = [...contHead];
+    const take = [];
+    let used = 0;
+    while (i < rows.length && (take.length === 0 || used + rows[i].length <= availCont)) {
+      used += rows[i].length;
+      take.push(rows[i]);
+      i += 1;
+    }
+    // Never leave the last sheet with an empty table: carry the final item over
+    if (i >= rows.length && take.length > 1) {
+      take.pop();
+      i -= 1;
+    }
+    sheets.push(take);
+    if (i >= rows.length) { // a single oversized item: the totals get their own sheet
+      sheets.push([]);
+      break;
+    }
   }
-  page.push(...tail);
-  // Pin the footer (dashed line + thank-you + copy note) to the bottom of the sheet
-  const gap = Math.max(0, capacity - page.length - footerLines.length);
-  for (let i = 0; i < gap; i += 1) page.push(line(''));
-  page.push(...footerLines);
-  pages.push(page);
 
-  // Fill in "Page x of y"
-  const total = pages.length;
-  return pages.map((p, i) => p.map((ln) => ln.map((s) => (
-    s.t.includes(PAGE_TOKEN)
-      ? { ...s, t: s.t.replace(PAGE_TOKEN, `Page ${i + 1} of ${total}`.padStart(PAGE_TOKEN.length).slice(-PAGE_TOKEN.length)) }
-      : s
-  ))));
+  const total = sheets.length;
+  return sheets.map((sheetRows, idx) => {
+    const pageNo = idx + 1;
+    const body = [
+      ...headerFor(pageNo, total),
+      ...Array.from({ length: TABLE_TOP_MARGIN }, () => line('')),
+      ...tableHead,
+      ...sheetRows.flat(),
+    ];
+    const foot = pageNo === total ? lastFooter : contFooterFor(pageNo, total);
+    const padding = Math.max(0, capacity - body.length - foot.length);
+    return [...body, ...Array.from({ length: padding }, () => line('')), ...foot];
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -301,16 +311,25 @@ export function buildReceipt(order, { isReprint = false, settings = loadPrinterS
   const geometry = getPageGeometry(settings);
   const width = geometry.columns;
 
-  const head = [...header(width, { isReprint, title }), ...orderInfo(order, width)];
+  const headerFor = (pageNo, total) => {
+    const label = [title, isReprint && 'REPRINT', total > 1 && `PAGE ${pageNo} OF ${total}`].filter(Boolean).join(' - ');
+    return [...header(width, { title: label }), ...orderInfo(order, width)];
+  };
   const { head: tableHead, rows } = itemTable(order, width);
 
+  // Footer block: totals + payments, then the thank-you lines
   const totalsWidth = width >= 90 ? 42 : 36;
   const notesWidth = width - totalsWidth - 3;
   const summary = sideBySide(notesBlock(order, notesWidth), totalsBlock(order, totalsWidth), notesWidth, 3);
-  const tail = [rule('-', width), ...summary];
-  const footerLines = footer(width, settings);
+  const closing = footer(width, settings);
+  const lastFooter = [rule('-', width), ...summary, ...closing];
+  const contFooterFor = (pageNo, total) => [
+    rule('-', width),
+    line(center(`*** CONTINUED ON PAGE ${pageNo + 1} OF ${total} - TOTALS ON THE LAST PAGE ***`, width), { b: true }),
+    ...closing,
+  ];
 
-  const pages = paginate({ order, width, capacity: geometry.bodyLines, head, tableHead, rows, tail, footerLines });
+  const pages = paginate({ rows, capacity: geometry.bodyLines, headerFor, tableHead, lastFooter, contFooterFor });
   return { pages, geometry };
 }
 

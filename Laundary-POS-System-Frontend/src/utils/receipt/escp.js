@@ -18,6 +18,7 @@ const CMD = {
   noSkipPerforation: [ESC, 0x4f], // ESC O  - we control page breaks with FF
   lpi6: [ESC, 0x32], // ESC 2  1/6" line spacing
   lpi8: [ESC, 0x30], // ESC 0  1/8" line spacing
+  spacing180: (n) => [ESC, 0x33, n], // ESC 3 n  n/180" line spacing
   cpi10: [ESC, 0x50], // ESC P
   cpi12: [ESC, 0x4d], // ESC M
   boldOn: [ESC, 0x45], // ESC E
@@ -63,8 +64,11 @@ export function encodeEscP(pages, settings) {
   push(settings.quality === 'nlq' ? CMD.nlq : CMD.draft);
   push(CMD.roman);
   push(CMD.usaCharset);
-  push(g.lpi === 6 ? CMD.lpi6 : CMD.lpi8);
-  push(CMD.pageLength(Math.min(g.pageLines, 127)));
+  // Page length first, measured in 1/6" lines (later spacing changes don't alter it)
+  push(CMD.lpi6);
+  push(CMD.pageLength(g.pageLengthSixths));
+  if (g.lineSpacing === 22.5) push(CMD.lpi8);
+  else if (g.lineSpacing !== 30) push(CMD.spacing180(g.lineSpacing));
   push(CMD.noSkipPerforation);
   push(g.cpi === 10 ? CMD.cpi10 : CMD.cpi12);
   if (g.leftMarginCols > 0) push(CMD.leftMargin(g.leftMarginCols));

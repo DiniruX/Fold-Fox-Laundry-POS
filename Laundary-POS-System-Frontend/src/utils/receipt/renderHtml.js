@@ -26,7 +26,7 @@ export const receiptCss = (settings, { forPaper = false } = {}) => {
   const g = getPageGeometry(settings);
   // Courier's advance width is 0.6em -> font size that gives exactly `cpi` chars per inch
   const fontSizeIn = 1 / (g.cpi * 0.6);
-  const lineHeightIn = 1 / g.lpi;
+  const { lineHeightIn } = g;
   const tractorMarginIn = 0.75; // 9.5" paper - 8" print width, centred
 
   return `
@@ -39,7 +39,7 @@ export const receiptCss = (settings, { forPaper = false } = {}) => {
       box-sizing: border-box;
       width: 9.5in;
       height: ${g.heightIn}in;
-      padding: ${(g.offsetLines + g.topMarginLines) * lineHeightIn}in 0 0 ${tractorMarginIn + g.leftMarginCols / g.cpi}in;
+      padding: ${g.topOffsetIn + g.topMarginLines * lineHeightIn}in 0 0 ${tractorMarginIn + g.leftMarginCols / g.cpi}in;
       overflow: hidden;
       position: relative;
       ${forPaper ? 'page-break-after: always; break-after: page;' : ''}

@@ -19,9 +19,12 @@ export const CPI_OPTIONS = [
   { value: 12, label: '12 cpi - standard (96 columns)' },
 ];
 
-export const LPI_OPTIONS = [
-  { value: 6, label: '6 lines per inch - roomy' },
-  { value: 8, label: '8 lines per inch - compact' },
+// Line spacing in 1/180" (the LQ-310's ESC 3 unit). 22.5 = 1/8" (ESC 0).
+export const LINE_SPACING_OPTIONS = [
+  { value: 22.5, label: 'Compact - 1/8"' },
+  { value: 25, label: 'Standard - slightly more open' },
+  { value: 27, label: 'Relaxed' },
+  { value: 30, label: 'Roomy - 1/6"' },
 ];
 
 export const DEFAULT_PRINTER_SETTINGS = {
@@ -33,7 +36,7 @@ export const DEFAULT_PRINTER_SETTINGS = {
   paper: 'half',
   customHeightIn: 5.5,
   cpi: 12,
-  lpi: 8,
+  lineSpacing: 25, // 1/180" units, see LINE_SPACING_OPTIONS
   quality: 'draft', // 'draft' (fast, good for carbon copies) or 'nlq' (letter quality)
   copies: 1, // passes; a 3-ply set already gives 3 copies per pass
   leftMarginCols: 0,
@@ -55,6 +58,9 @@ export const loadPrinterSettings = () => {
     // v1 called this "tearGapIn"; keep a non-zero value someone tuned, else use the new default
     if (stored.topOffsetIn === undefined && Number(stored.tearGapIn) > 0) stored.topOffsetIn = Number(stored.tearGapIn);
     delete stored.tearGapIn;
+    // v1-v3 stored "lpi" (6 or 8); 8 becomes the new slightly roomier default
+    if (stored.lineSpacing === undefined && Number(stored.lpi) === 6) stored.lineSpacing = 30;
+    delete stored.lpi;
     return { ...DEFAULT_PRINTER_SETTINGS, ...stored };
   } catch {
     return { ...DEFAULT_PRINTER_SETTINGS };
@@ -75,7 +81,10 @@ export const resetPrinterSettings = () => {
 /** Physical page geometry derived from the settings. */
 export const getPageGeometry = (settings = loadPrinterSettings()) => {
   const cpi = Number(settings.cpi) || 12;
-  const lpi = Number(settings.lpi) || 8;
+  const lineSpacing = LINE_SPACING_OPTIONS.some((o) => o.value === Number(settings.lineSpacing))
+    ? Number(settings.lineSpacing)
+    : DEFAULT_PRINTER_SETTINGS.lineSpacing;
+  const lineHeightIn = lineSpacing / 180;
   const heightIn = settings.paper === 'custom'
     ? Math.min(Math.max(Number(settings.customHeightIn) || 5.5, 2), 22)
     : PAPER_PRESETS[settings.paper]?.heightIn || 5.5;
@@ -84,13 +93,16 @@ export const getPageGeometry = (settings = loadPrinterSettings()) => {
   const bottomMarginLines = Math.max(0, Number(settings.bottomMarginLines) || 0);
   const topOffsetIn = Math.min(Math.max(Number(settings.topOffsetIn) || 0, 0), heightIn / 2);
 
-  const pageLines = Math.round(heightIn * lpi); // ESC C n uses this
-  const offsetLines = Math.round(topOffsetIn * lpi); // unprinted space below the perforation
+  // Page length is set in 1/6" lines (exact for half-inch paper sizes) and is
+  // independent of the line spacing used for printing.
+  const pageLengthSixths = Math.min(Math.round(heightIn * 6), 127);
   const columns = Math.floor(MAX_PRINT_WIDTH_IN * cpi) - leftMarginCols;
-  const bodyLines = Math.max(10, pageLines - offsetLines - topMarginLines - bottomMarginLines);
+  // Lines that fit between the first print position and the next perforation
+  const linesPerPage = Math.floor((heightIn - topOffsetIn) / lineHeightIn + 1e-6);
+  const bodyLines = Math.max(10, linesPerPage - topMarginLines - bottomMarginLines);
 
   return {
-    cpi, lpi, heightIn, pageLines, offsetLines, topOffsetIn, columns, bodyLines,
-    leftMarginCols, topMarginLines, bottomMarginLines,
+    cpi, lineSpacing, lineHeightIn, heightIn, pageLengthSixths, topOffsetIn, columns, bodyLines,
+    linesPerPage, leftMarginCols, topMarginLines, bottomMarginLines,
   };
 };

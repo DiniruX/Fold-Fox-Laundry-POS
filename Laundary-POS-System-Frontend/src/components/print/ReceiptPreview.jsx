@@ -47,8 +47,8 @@ const ReceiptPreview = ({ pages, settings, className = '' }) => {
         .rc-preview .rc-page::before {
           content: 'printer starts below the perforation';
           position: absolute; left: 0.75in; right: 0.75in; top: 0;
-          height: ${geometry.offsetLines / geometry.lpi}in;
-          display: ${geometry.offsetLines > 0 ? 'flex' : 'none'};
+          height: ${geometry.topOffsetIn}in;
+          display: ${geometry.topOffsetIn > 0 ? 'flex' : 'none'};
           align-items: center; justify-content: center;
           font: 600 0.12in system-ui, sans-serif; letter-spacing: 0.02em;
           color: #94a3b8; text-transform: uppercase;
