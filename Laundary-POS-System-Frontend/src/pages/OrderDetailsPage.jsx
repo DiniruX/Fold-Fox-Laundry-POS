@@ -1073,6 +1073,7 @@ Continue with deletion?`)) {
           isOpen={showReceiptModal}
           onClose={() => setShowReceiptModal(false)}
           order={order}
+          onPrinted={() => refetch()}
         />
       )}
 

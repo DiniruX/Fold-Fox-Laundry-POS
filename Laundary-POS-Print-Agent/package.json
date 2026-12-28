@@ -1,0 +1,13 @@
+{
+  "name": "foldfox-print-agent",
+  "version": "1.0.0",
+  "description": "Local print bridge: sends RAW ESC/P receipts from the Fold Fox POS to an Epson LQ-310",
+  "main": "agent.js",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node agent.js"
+  }
+}

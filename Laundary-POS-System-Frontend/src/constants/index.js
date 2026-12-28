@@ -34,7 +34,8 @@ export const ROUTES = {
   EXPENSES: '/expenses',
   STAFF: '/staff',
   USERS: '/users',
-  REPORTS: '/reports'
+  REPORTS: '/reports',
+  PRINTER_SETTINGS: '/settings/printer'
 };
 
 // Extra ("other") item categories

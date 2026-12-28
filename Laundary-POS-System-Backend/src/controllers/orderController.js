@@ -16,7 +16,8 @@ const PROTECTED_ORDER_FIELDS = [
   'orderNumber', 'customer', 'createdBy', '_id', 'orderPhase', 'itemsConfirmed',
   'confirmationHistory', 'paidAmount', 'balanceAmount', 'totalAmount', 'subtotal',
   'payments', 'isDeleted', 'discount', 'discountAmount', 'extraCharges',
-  'expressServiceFee', 'confirmedAt', 'confirmedBy', 'actualDeliveryDate'
+  'expressServiceFee', 'confirmedAt', 'confirmedBy', 'actualDeliveryDate',
+  'printCount', 'lastPrintedAt', 'lastPrintedBy'
 ];
 
 // Helper function to get priceType for a category (with fallback to legacy priceType)
@@ -1633,7 +1634,38 @@ const sendReceiptToCustomer = async (req, res) => {
   }
 };
 
+// Record that a receipt was printed (called by the POS after a successful print).
+// Uses an atomic $inc so it never runs the order's pricing/save hooks.
+const logReceiptPrint = async (req, res) => {
+  try {
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.id, isDeleted: { $ne: true } },
+      {
+        $inc: { printCount: 1 },
+        $set: { lastPrintedAt: new Date(), lastPrintedBy: req.user?._id }
+      },
+      { new: true, projection: { printCount: 1, lastPrintedAt: 1 } }
+    );
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    res.json({
+      success: true,
+      data: { printCount: order.printCount, lastPrintedAt: order.lastPrintedAt }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Failed to record receipt print',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
+  logReceiptPrint,
   getPricingConfig,
   getDeliverySchedule,
   createOrder,

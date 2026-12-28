@@ -29,6 +29,7 @@ import Reports from './pages/Reports';
 import OtherItems from './pages/OtherItems';
 import Discounts from './pages/Discounts';
 import Expenses from './pages/Expenses';
+import PrinterSettings from './pages/PrinterSettings';
 import Deliveries from './pages/Deliveries';
 
 // Constants
@@ -220,6 +221,9 @@ function App() {
                   path="/reports/*"
                   element={<Reports />}
                 />
+
+                {/* Receipt printer (per computer) - all authenticated users */}
+                <Route path={ROUTES.PRINTER_SETTINGS} element={<PrinterSettings />} />
               </Route>
 
               {/* Catch all route */}

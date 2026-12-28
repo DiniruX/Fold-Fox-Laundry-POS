@@ -335,6 +335,19 @@ const orderSchema = new mongoose.Schema({
     },
     notes: String
   },
+  // Receipt printing audit: copies after the first are marked "REPRINT"
+  printCount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  lastPrintedAt: {
+    type: Date
+  },
+  lastPrintedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
   // Edit permission flag
   isEditable: {
     type: Boolean,

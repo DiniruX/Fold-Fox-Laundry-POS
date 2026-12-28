@@ -118,6 +118,7 @@ export const ordersAPI = {
   addPayment: (id, data) => api.post(`/orders/${id}/payments`, data),
   sendBankDetails: (id, data) => api.post(`/orders/${id}/send-bank-details`, data),
   sendReceipt: (id, data) => api.post(`/orders/${id}/send-receipt`, data),
+  logPrint: (id) => api.post(`/orders/${id}/print-log`),
   getAnalytics: (params) => api.get('/orders/analytics', { params }),
   bulkUpdate: (data) => api.post('/orders/bulk-update', data),
   getByCustomer: (customerId, params) => api.get(`/orders/customer/${customerId}`, { params }),

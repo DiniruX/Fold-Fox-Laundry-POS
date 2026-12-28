@@ -14,7 +14,8 @@ const {
   bulkUpdateOrders,
   sendBankDetails,
   confirmOrderItems,
-  sendReceiptToCustomer
+  sendReceiptToCustomer,
+  logReceiptPrint
 } = require('../controllers/orderController');
 const { authenticateToken, authorizeRole } = require('../middleware/auth');
 const { validateOrder } = require('../middleware/validation');
@@ -35,6 +36,7 @@ router.put('/:id/confirm-items', confirmOrderItems); // Confirm order items afte
 router.post('/:id/payments', addPayment); // Add payment to order
 router.post('/:id/send-bank-details', sendBankDetails); // Send bank details to customer
 router.post('/:id/send-receipt', sendReceiptToCustomer); // Send receipt to customer email
+router.post('/:id/print-log', logReceiptPrint); // Record a printed receipt (drives REPRINT marking)
 router.delete('/:id', authorizeRole(['admin']), deleteOrder); // Delete order (Admin only)
 
 // Bulk operations (Admin/Manager only)

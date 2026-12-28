@@ -14,6 +14,7 @@ import {
   ArchiveBoxIcon,
   ReceiptPercentIcon,
   BanknotesIcon,
+  PrinterIcon,
   TruckIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +23,18 @@ import { cn } from '../../utils/helpers';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const { isAdmin, isCashier, canAccess, user } = useAuth();
+
+  // Receipt printer is configured per counter PC, so every role can reach it
+  const printerCategory = {
+    title: 'Settings',
+    items: [
+      {
+        name: 'Printer',
+        href: ROUTES.PRINTER_SETTINGS,
+        icon: PrinterIcon,
+      },
+    ],
+  };
 
   // Categorized navigation based on role
   const getNavigationCategories = () => {
@@ -114,6 +127,7 @@ const Sidebar = ({ isOpen, onClose }) => {
             },
           ],
         },
+        printerCategory,
       ];
     } else {
       // Cashier Navigation - Streamlined Operations
@@ -173,6 +187,7 @@ const Sidebar = ({ isOpen, onClose }) => {
             },
           ],
         },
+        printerCategory,
       ];
     }
   };
