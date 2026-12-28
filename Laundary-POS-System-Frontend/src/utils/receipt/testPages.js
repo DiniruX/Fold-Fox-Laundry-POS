@@ -18,11 +18,12 @@ export function buildAlignmentPage(settings) {
 
   const page = [line(tens), line(ones)];
   const info = [
-    'ALIGNMENT TEST',
+    'ALIGNMENT TEST - load the paper with the perforation at the tear bar',
     `${g.cpi} cpi, ${g.lpi} lpi, ${g.columns} columns, page ${g.heightIn}" = ${g.pageLines} lines`,
-    `Margins: top ${g.topMarginLines}, bottom ${g.bottomMarginLines}, left ${g.leftMarginCols} col`,
-    'The last column number should sit inside the right edge of the paper,',
-    'and the LAST LINE marker just above the perforation.',
+    `Tear-bar gap ${g.tearGapIn}" (${g.gapLines} lines), top ${g.topMarginLines}, bottom ${g.bottomMarginLines}, left ${g.leftMarginCols} col`,
+    'LAST LINE crosses the perforation -> increase the tear-bar gap.',
+    'Blank space between LAST LINE and perforation -> decrease it.',
+    'When done, the perforation should be back at the tear bar.',
   ];
 
   for (let n = 3; n < g.bodyLines; n += 1) {

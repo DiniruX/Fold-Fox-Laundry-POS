@@ -252,7 +252,7 @@ function continuationHeader(order, width) {
   ];
 }
 
-function paginate({ order, width, capacity, head, tableHead, rows, tail }) {
+function paginate({ order, width, capacity, head, tableHead, rows, tail, footerLines }) {
   const contHead = continuationHeader(order, width);
   const contLine = line(padLeft('... continued on next page', width));
   const pages = [];
@@ -266,11 +266,15 @@ function paginate({ order, width, capacity, head, tableHead, rows, tail }) {
     page.push(...row);
   });
 
-  if (page.length + tail.length > capacity) {
+  if (page.length + tail.length + footerLines.length > capacity) {
     pages.push([...page, contLine]);
     page = [...contHead];
   }
   page.push(...tail);
+  // Pin the footer (dashed line + thank-you + copy note) to the bottom of the sheet
+  const gap = Math.max(0, capacity - page.length - footerLines.length);
+  for (let i = 0; i < gap; i += 1) page.push(line(''));
+  page.push(...footerLines);
   pages.push(page);
 
   // Fill in "Page x of y"
@@ -303,9 +307,10 @@ export function buildReceipt(order, { isReprint = false, settings = loadPrinterS
   const totalsWidth = width >= 90 ? 42 : 36;
   const notesWidth = width - totalsWidth - 3;
   const summary = sideBySide(notesBlock(order, notesWidth), totalsBlock(order, totalsWidth), notesWidth, 3);
-  const tail = [rule('-', width), ...summary, ...footer(width, settings)];
+  const tail = [rule('-', width), ...summary];
+  const footerLines = footer(width, settings);
 
-  const pages = paginate({ order, width, capacity: geometry.bodyLines, head, tableHead, rows, tail });
+  const pages = paginate({ order, width, capacity: geometry.bodyLines, head, tableHead, rows, tail, footerLines });
   return { pages, geometry };
 }
 

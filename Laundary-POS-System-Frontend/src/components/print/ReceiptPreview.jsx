@@ -44,6 +44,17 @@ const ReceiptPreview = ({ pages, settings, className = '' }) => {
           margin-bottom: ${gapPx}px;
           border-bottom: 2px dashed #cbd5e1;
         }
+        .rc-preview .rc-page::before {
+          content: 'print head starts below - tear bar gap';
+          position: absolute; left: 0.75in; right: 0.75in; top: 0;
+          height: ${geometry.gapLines / geometry.lpi}in;
+          display: ${geometry.gapLines > 0 ? 'flex' : 'none'};
+          align-items: center; justify-content: center;
+          font: 600 0.12in system-ui, sans-serif; letter-spacing: 0.02em;
+          color: #94a3b8; text-transform: uppercase;
+          background: repeating-linear-gradient(135deg, #f8fafc 0 6px, #eef2f7 6px 12px);
+          border-bottom: 1px dashed #cbd5e1;
+        }
       `}</style>
       <div style={{ height: totalHeight * scale, overflow: 'hidden' }}>
         <div

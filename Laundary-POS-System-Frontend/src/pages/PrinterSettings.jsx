@@ -255,12 +255,22 @@ const PrinterSettings = () => {
                 max={3}
                 hint="3-ply paper gives 3 copies per pass"
               />
+              <NumberField
+                label="Tear-bar gap (inches)"
+                value={settings.tearGapIn}
+                onChange={set('tearGapIn')}
+                min={0}
+                max={3}
+                step={0.1}
+                hint="Print head to tear bar distance"
+              />
               <NumberField label="Top margin (lines)" value={settings.topMarginLines} onChange={set('topMarginLines')} min={0} max={10} />
               <NumberField label="Bottom margin (lines)" value={settings.bottomMarginLines} onChange={set('bottomMarginLines')} min={0} max={10} />
               <NumberField label="Left offset (columns)" value={settings.leftMarginCols} onChange={set('leftMarginCols')} min={0} max={20} />
             </div>
             <p className="text-xs text-gray-500">
-              {geometry.columns} columns x {geometry.bodyLines} lines per {geometry.heightIn}&quot; page.
+              {geometry.columns} columns x {geometry.bodyLines} lines per {geometry.heightIn}&quot; page
+              (printing starts {geometry.tearGapIn}&quot; down, the thank-you footer always sits at the bottom).
               Long orders continue on the next page automatically.
             </p>
           </Section>
@@ -307,8 +317,8 @@ const PrinterSettings = () => {
               <li>Install Node.js (LTS) from nodejs.org.</li>
               <li>Copy the <code>Laundary-POS-Print-Agent</code> folder to <code>C:\FoldFoxPrintAgent</code> and double-click <code>install.bat</code>. It starts with Windows from then on.</li>
               <li>Open this page in Chrome, choose <strong>Allow</strong> if asked about local device access, pick the LQ-310 above and save.</li>
-              <li>Load the 3-ply paper with the perforation just above the print head, print the <strong>Alignment page</strong>, and adjust the margins until the last line sits just above the perforation.</li>
-              <li>On the printer, turn on <strong>Auto tear off</strong> (Default Settings mode) so each receipt stops at the tear bar.</li>
+              <li>On the printer, turn <strong>Auto tear off OFF</strong> (Default Settings mode). The POS already ends every receipt with the perforation at the tear bar.</li>
+              <li>Load the 3-ply paper with a perforation <strong>at the tear bar</strong>, print the <strong>Alignment page</strong>, and adjust the <strong>tear-bar gap</strong> until the last line sits just above the perforation. From then on, tear and print, with no feeding needed.</li>
             </ol>
           </Section>
         </div>

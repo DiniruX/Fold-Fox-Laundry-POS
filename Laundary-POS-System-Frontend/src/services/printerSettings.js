@@ -37,8 +37,12 @@ export const DEFAULT_PRINTER_SETTINGS = {
   quality: 'draft', // 'draft' (fast, good for carbon copies) or 'nlq' (letter quality)
   copies: 1, // passes; a 3-ply set already gives 3 copies per pass
   leftMarginCols: 0,
-  topMarginLines: 1,
-  bottomMarginLines: 2,
+  // Paper is loaded with the perforation at the tear bar; the print head sits
+  // this far below it, so printing starts this far down each sheet. After a
+  // receipt the perforation is back at the tear bar and the next one can start.
+  tearGapIn: 1.5,
+  topMarginLines: 0,
+  bottomMarginLines: 1,
   copyNote: 'Top copy: CUSTOMER   |   2nd & 3rd copies: SHOP',
   footerMessage: 'Please bring this receipt when collecting your clothes.',
   fallbackToBrowser: true,
@@ -74,10 +78,15 @@ export const getPageGeometry = (settings = loadPrinterSettings()) => {
   const leftMarginCols = Math.max(0, Number(settings.leftMarginCols) || 0);
   const topMarginLines = Math.max(0, Number(settings.topMarginLines) || 0);
   const bottomMarginLines = Math.max(0, Number(settings.bottomMarginLines) || 0);
+  const tearGapIn = Math.min(Math.max(Number(settings.tearGapIn) || 0, 0), heightIn / 2);
 
   const pageLines = Math.round(heightIn * lpi); // ESC C n uses this
+  const gapLines = Math.round(tearGapIn * lpi); // unprinted: head is below the tear bar
   const columns = Math.floor(MAX_PRINT_WIDTH_IN * cpi) - leftMarginCols;
-  const bodyLines = Math.max(10, pageLines - topMarginLines - bottomMarginLines);
+  const bodyLines = Math.max(10, pageLines - gapLines - topMarginLines - bottomMarginLines);
 
-  return { cpi, lpi, heightIn, pageLines, columns, bodyLines, leftMarginCols, topMarginLines, bottomMarginLines };
+  return {
+    cpi, lpi, heightIn, pageLines, gapLines, tearGapIn, columns, bodyLines,
+    leftMarginCols, topMarginLines, bottomMarginLines,
+  };
 };
