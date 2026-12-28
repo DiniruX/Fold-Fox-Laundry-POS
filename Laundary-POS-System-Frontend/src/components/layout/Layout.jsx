@@ -108,7 +108,7 @@ const Layout = () => {
                   <div className="flex items-center gap-3">
                     <img
                       src="/images/FFLogo.webp"
-                      alt="Fox Fold Logo"
+                      alt="Fold Fox Logo"
                       className="h-10 w-10 rounded-lg shadow-sm object-contain bg-white"
                     />
                     <div>

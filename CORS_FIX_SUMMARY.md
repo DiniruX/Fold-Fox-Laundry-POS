@@ -4,8 +4,8 @@
 
 You encountered this error:
 ```
-Access to XMLHttpRequest at 'https://fox-fold-laundary-pos-test1.vercel.app/api/auth/login' 
-from origin 'https://fox-fold-laundary-pos.vercel.app' has been blocked by CORS policy
+Access to XMLHttpRequest at 'https://fold-fox-laundry-pos-test1.vercel.app/api/auth/login' 
+from origin 'https://fold-fox-laundry-pos.vercel.app' has been blocked by CORS policy
 ```
 
 ### Root Cause
@@ -13,7 +13,7 @@ Your backend's CORS (Cross-Origin Resource Sharing) configuration was only allow
 - `http://localhost:5173` (local development)
 - `http://localhost:3000` (local development)
 
-It was **NOT allowing** your production frontend URL: `https://fox-fold-laundary-pos.vercel.app`
+It was **NOT allowing** your production frontend URL: `https://fold-fox-laundry-pos.vercel.app`
 
 Additionally, your `vercel.json` had conflicting CORS headers that were causing the preflight request to fail.
 
@@ -74,7 +74,7 @@ Go to your backend on Vercel and ensure these are set:
 | `JWT_SECRET` | Your secret key | ✅ Yes |
 | `JWT_REFRESH_SECRET` | Your refresh secret | ✅ Yes |
 | `NODE_ENV` | `production` | ✅ Yes |
-| `FRONTEND_URL` | `https://fox-fold-laundary-pos.vercel.app` | ⚠️ Optional (auto-handled now) |
+| `FRONTEND_URL` | `https://fold-fox-laundry-pos.vercel.app` | ⚠️ Optional (auto-handled now) |
 
 ### Step 3: Verify Frontend Environment Variables
 
@@ -82,7 +82,7 @@ Go to your frontend on Vercel and ensure this is set:
 
 | Variable | Value | Required? |
 |----------|-------|-----------|
-| `VITE_API_URL` | `https://fox-fold-laundary-pos-test1.vercel.app/api` | ✅ Yes |
+| `VITE_API_URL` | `https://fold-fox-laundry-pos-test1.vercel.app/api` | ✅ Yes |
 
 ### Step 4: Wait for Deployment
 
@@ -92,7 +92,7 @@ Go to your frontend on Vercel and ensure this is set:
 
 ### Step 5: Test Your Application
 
-1. Open: https://fox-fold-laundary-pos.vercel.app
+1. Open: https://fold-fox-laundry-pos.vercel.app
 2. Try to login
 3. Check browser console (F12) - Network tab
 4. You should see:
@@ -141,8 +141,8 @@ Go to your frontend on Vercel and ensure this is set:
 CORS (Cross-Origin Resource Sharing) is a security feature in browsers that prevents websites from making requests to a different domain than the one that served the web page.
 
 **Example:**
-- Your frontend: `https://fox-fold-laundary-pos.vercel.app`
-- Your backend: `https://fox-fold-laundary-pos-test1.vercel.app`
+- Your frontend: `https://fold-fox-laundry-pos.vercel.app`
+- Your backend: `https://fold-fox-laundry-pos-test1.vercel.app`
 - These are **different origins** (different subdomains)
 
 ### The Preflight Request

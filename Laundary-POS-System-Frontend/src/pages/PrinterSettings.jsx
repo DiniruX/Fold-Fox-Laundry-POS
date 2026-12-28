@@ -69,7 +69,7 @@ const PrinterSettings = () => {
         setLoadingPrinters(false);
       }
     } catch (error) {
-      setAgent({ state: 'offline', message: error.message });
+      setAgent({ state: 'offline', message: error.message, blocked: !error.unreachable });
       setPrinters([]);
     }
   }, [settings.agentUrl]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,7 +114,7 @@ const PrinterSettings = () => {
   const agentBadge = {
     checking: <span className="flex items-center gap-1 text-sm text-gray-500"><ArrowPathIcon className="h-4 w-4 animate-spin" />Checking...</span>,
     online: <span className="flex items-center gap-1 text-sm text-green-600"><CheckCircleIcon className="h-5 w-5" />Connected{agent.version ? ` (v${agent.version})` : ''}</span>,
-    offline: <span className="flex items-center gap-1 text-sm text-red-600"><XCircleIcon className="h-5 w-5" />Not running</span>,
+    offline: <span className="flex items-center gap-1 text-sm text-red-600"><XCircleIcon className="h-5 w-5" />{agent.blocked ? 'Site not allowed' : 'Not running'}</span>,
   }[agent.state];
 
   return (
@@ -162,10 +162,12 @@ const PrinterSettings = () => {
                 {agent.state === 'offline' && (
                   <div className="rounded-xl bg-red-50 border border-red-100 p-3 text-xs text-red-700 space-y-1">
                     <p>{agent.message}</p>
+                    {!agent.blocked && (
                     <p>
                       Start it from the Print Agent folder (<code>install.bat</code>). If Chrome asked to
                       &quot;access other apps and services on this device&quot;, choose <strong>Allow</strong>.
                     </p>
+                    )}
                   </div>
                 )}
                 <div>

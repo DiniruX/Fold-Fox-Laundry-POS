@@ -47,8 +47,15 @@ async function agentRequest(settings, path, { method = 'GET', body, timeoutMs = 
   return data;
 }
 
-export const checkAgent = (settings = loadPrinterSettings()) =>
-  agentRequest(settings, '/health', { timeoutMs: 3000 });
+const originNotAllowedError = () => new PrintAgentError(
+  `Print Agent is running but does not allow this website. Add "${window.location.origin}" to "allowedOrigins" in the agent's config.json, then run install.bat again.`,
+);
+
+export const checkAgent = async (settings = loadPrinterSettings()) => {
+  const health = await agentRequest(settings, '/health', { timeoutMs: 3000 });
+  if (health.originAllowed === false) throw originNotAllowedError();
+  return health;
+};
 
 export const listPrinters = async (settings = loadPrinterSettings()) =>
   (await agentRequest(settings, '/printers', { timeoutMs: 20000 })).printers || [];
@@ -105,6 +112,10 @@ export async function printPages(pages, { settings = loadPrinterSettings(), jobN
     const result = await sendToAgent(pages, settings, jobName);
     return { method: 'agent', printer: result.printer };
   } catch (error) {
+    if (error instanceof PrintAgentError && error.unreachable) {
+      // Running but blocking this site? Say so instead of silently falling back.
+      await checkAgent(settings).catch((diag) => { if (!diag.unreachable) throw diag; });
+    }
     if (error instanceof PrintAgentError && error.unreachable && settings.fallbackToBrowser) {
       await printInBrowser(pages, settings, jobName);
       return { method: 'browser', fellBack: true };

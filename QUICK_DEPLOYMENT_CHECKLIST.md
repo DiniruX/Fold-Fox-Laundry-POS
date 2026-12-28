@@ -6,12 +6,12 @@ Use this as a quick reference when deploying to Vercel.
 
 ## 🎯 Your Project Info
 
-**Repository:** `PasinduM0056/Fox-Fold-Laundary-POS`  
+**Repository:** `DiniruX/Fold-Fox-Laundry-POS`  
 **Branch:** `main`
 
 **Your Current URLs:**
-- Frontend: `fox-fold-laundary-pos-h9z9.vercel.app` (or your new deployment)
-- Backend: `fox-fold-laundary-pos.vercel.app` (or your new deployment)
+- Frontend: `fold-fox-laundry-pos-h9z9.vercel.app` (or your new deployment)
+- Backend: `fold-fox-laundry-pos.vercel.app` (or your new deployment)
 
 ---
 

@@ -220,7 +220,7 @@ const Sidebar = ({ isOpen, onClose }) => {
             <div className="flex items-center space-x-3">
               <img
                 src="/images/FFLogo.webp"
-                alt="Fox Fold Logo"
+                alt="Fold Fox Logo"
                 className="h-12 w-12 rounded-xl shadow-lg transform hover:scale-105 transition-transform duration-200 object-contain bg-white/5 p-1.5"
               />
               <div>

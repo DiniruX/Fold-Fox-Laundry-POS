@@ -23,7 +23,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const ROOT = __dirname;
 const CONFIG_PATH = path.join(ROOT, 'config.json');
 const LOG_PATH = path.join(ROOT, 'agent.log');
@@ -35,7 +35,7 @@ const DEFAULT_CONFIG = {
   // Printer used when the request does not name one. Empty = OS default printer.
   defaultPrinter: '',
   allowedOrigins: [
-    'https://fox-fold-laundary-pos.vercel.app',
+    'https://fold-fox-laundry-pos.vercel.app',
     'https://foldfox.lk',
     'https://www.foldfox.lk',
     'http://localhost:5173',
@@ -59,6 +59,11 @@ function loadConfig() {
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(DEFAULT_CONFIG, null, 2));
   }
   const config = { ...DEFAULT_CONFIG, ...fileConfig };
+  // Built-in origins always apply, so an older config.json never locks out the POS.
+  config.allowedOrigins = [...new Set([
+    ...DEFAULT_CONFIG.allowedOrigins,
+    ...(Array.isArray(fileConfig.allowedOrigins) ? fileConfig.allowedOrigins : []),
+  ].map((o) => String(o).trim().replace(/\/+$/, '')).filter(Boolean))];
   if (process.env.PRINT_AGENT_PORT) config.port = Number(process.env.PRINT_AGENT_PORT);
   return config;
 }
@@ -168,9 +173,13 @@ function isOriginAllowed(origin) {
   return config.allowedOrigins.includes(origin);
 }
 
+// /health answers every origin (it reveals nothing) so the POS can tell
+// "agent not running" apart from "agent running but this site not allowed".
+const isPublicPath = (url) => url === '/' || url === '/health' || url.startsWith('/health?');
+
 function setCors(req, res) {
   const origin = req.headers.origin;
-  if (origin && isOriginAllowed(origin)) {
+  if (origin && (isOriginAllowed(origin) || isPublicPath(req.url))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -213,7 +222,7 @@ function readJson(req) {
 async function handle(req, res) {
   setCors(req, res);
 
-  if (!isOriginAllowed(req.headers.origin)) {
+  if (!isOriginAllowed(req.headers.origin) && !isPublicPath(req.url)) {
     log(`Rejected request from origin ${req.headers.origin}`);
     return send(res, 403, { ok: false, message: `Origin not allowed: ${req.headers.origin}` });
   }
@@ -232,6 +241,8 @@ async function handle(req, res) {
       version: VERSION,
       platform: process.platform,
       defaultPrinter: config.defaultPrinter || null,
+      originAllowed: isOriginAllowed(req.headers.origin),
+      origin: req.headers.origin || null,
     });
   }
 

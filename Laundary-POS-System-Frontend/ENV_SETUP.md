@@ -6,17 +6,17 @@
 
 ```env
 # Backend API URL
-VITE_API_URL=https://fox-fold-laundary-pos-test1.vercel.app/api
+VITE_API_URL=https://fold-fox-laundry-pos-test1.vercel.app/api
 ```
 
 ## Setting Environment Variables in Vercel
 
 1. Go to [Vercel Dashboard](https://vercel.com/dashboard)
-2. Select your **frontend project** (fox-fold-laundary-pos)
+2. Select your **frontend project** (fold-fox-laundry-pos)
 3. Go to **Settings** → **Environment Variables**
 4. Add the variable:
    - **Name**: `VITE_API_URL`
-   - **Value**: `https://fox-fold-laundary-pos-test1.vercel.app/api`
+   - **Value**: `https://fold-fox-laundry-pos-test1.vercel.app/api`
    - **Environments**: Select all (Production, Preview, Development)
 5. Click **Save**
 6. Go to **Deployments** tab
@@ -33,7 +33,7 @@ VITE_API_URL=http://localhost:5000/api
 Or if you want to use the production backend locally:
 
 ```env
-VITE_API_URL=https://fox-fold-laundary-pos-test1.vercel.app/api
+VITE_API_URL=https://fold-fox-laundry-pos-test1.vercel.app/api
 ```
 
 ⚠️ **Note**: Never commit `.env` files to version control!
@@ -52,7 +52,7 @@ VITE_API_URL=https://your-staging-backend.vercel.app/api
 
 ### Production
 ```env
-VITE_API_URL=https://fox-fold-laundary-pos-test1.vercel.app/api
+VITE_API_URL=https://fold-fox-laundry-pos-test1.vercel.app/api
 ```
 
 ## Verifying Setup

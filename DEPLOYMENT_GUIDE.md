@@ -21,13 +21,13 @@ If you prefer more control, you can set specific allowed origins:
 #### Backend Environment Variables (Vercel)
 
 1. Go to [Vercel Dashboard](https://vercel.com)
-2. Select your **backend project** (`fox-fold-laundary-pos-test1`)
+2. Select your **backend project** (`fold-fox-laundry-pos-test1`)
 3. Go to **Settings** → **Environment Variables**
 4. Add these variables:
 
 | Variable Name | Value | Environment |
 |--------------|-------|-------------|
-| `FRONTEND_URL` | `https://fox-fold-laundary-pos.vercel.app` | Production |
+| `FRONTEND_URL` | `https://fold-fox-laundry-pos.vercel.app` | Production |
 | `MONGODB_URI` | Your MongoDB connection string | All |
 | `JWT_SECRET` | Your secret key | All |
 | `JWT_REFRESH_SECRET` | Your refresh secret key | All |
@@ -37,13 +37,13 @@ If you prefer more control, you can set specific allowed origins:
 
 #### Frontend Environment Variables (Vercel)
 
-1. Select your **frontend project** (`fox-fold-laundary-pos`)
+1. Select your **frontend project** (`fold-fox-laundry-pos`)
 2. Go to **Settings** → **Environment Variables**
 3. Add these variables:
 
 | Variable Name | Value | Environment |
 |--------------|-------|-------------|
-| `VITE_API_URL` | `https://fox-fold-laundary-pos-test1.vercel.app/api` | Production |
+| `VITE_API_URL` | `https://fold-fox-laundry-pos-test1.vercel.app/api` | Production |
 
 4. Click **Save** and **Redeploy**
 
@@ -154,8 +154,8 @@ If you encounter issues:
 
 ## Current Deployment URLs
 
-- **Frontend:** https://fox-fold-laundary-pos.vercel.app
-- **Backend API:** https://fox-fold-laundary-pos-test1.vercel.app/api
+- **Frontend:** https://fold-fox-laundry-pos.vercel.app
+- **Backend API:** https://fold-fox-laundry-pos-test1.vercel.app/api
 
 ---
 

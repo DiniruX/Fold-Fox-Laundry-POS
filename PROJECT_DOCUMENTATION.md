@@ -84,7 +84,7 @@ Fold Fox is a POS and back-office system for a laundry business in Sri Lanka (cu
 ## 4. Repository Layout
 
 ```
-Fox-Fold-Laundary-POS/
+Fold-Fox-Laundry-POS/
 ├── README.md, *.md                      # Root docs (see §15)
 ├── .gitignore
 ├── Laundary-POS-System-Backend/

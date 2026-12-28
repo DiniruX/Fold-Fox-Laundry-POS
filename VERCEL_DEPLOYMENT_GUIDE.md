@@ -1,5 +1,5 @@
 # 🚀 Complete Vercel Deployment Guide
-## Fox Fold Laundry POS System
+## Fold Fox Laundry POS System
 
 This guide will walk you through deploying both frontend and backend to Vercel from scratch.
 
@@ -19,7 +19,7 @@ Before starting, ensure you have:
 
 Your repository has this structure:
 ```
-Fox-Fold-Laundary-POS/
+Fold-Fox-Laundry-POS/
 ├── Laundary-POS-System-Backend/    ← Backend API
 │   ├── api/
 │   ├── src/
@@ -43,13 +43,13 @@ Fox-Fold-Laundary-POS/
 
 1. Go to [vercel.com/dashboard](https://vercel.com/dashboard)
 2. Click **"Add New..."** → **"Project"**
-3. Import your Git repository: `PasinduM0056/Fox-Fold-Laundary-POS`
+3. Import your Git repository: `DiniruX/Fold-Fox-Laundry-POS`
 4. Vercel will detect it's a monorepo
 
 ### Step 2: Configure Backend Project
 
 **Build & Development Settings:**
-- **Project Name:** `fox-fold-laundary-pos-backend` (or your choice)
+- **Project Name:** `fold-fox-laundry-pos-backend` (or your choice)
 - **Framework Preset:** Other
 - **Root Directory:** `Laundary-POS-System-Backend` ⚠️ **CRITICAL!**
 - **Build Command:** (leave empty - serverless function)
@@ -75,7 +75,7 @@ Click on **"Environment Variables"** and add these:
 
 1. Click **"Deploy"**
 2. Wait 1-2 minutes for deployment
-3. You'll get a URL like: `https://fox-fold-laundary-pos-backend.vercel.app`
+3. You'll get a URL like: `https://fold-fox-laundry-pos-backend.vercel.app`
 4. **SAVE THIS URL** - you'll need it for frontend!
 
 ### Step 5: Verify Backend Works
@@ -107,13 +107,13 @@ You should see:
 
 1. Go back to [vercel.com/dashboard](https://vercel.com/dashboard)
 2. Click **"Add New..."** → **"Project"**
-3. Import **the same repository**: `PasinduM0056/Fox-Fold-Laundary-POS`
+3. Import **the same repository**: `DiniruX/Fold-Fox-Laundry-POS`
 4. Vercel will ask you to configure it
 
 ### Step 2: Configure Frontend Project
 
 **Build & Development Settings:**
-- **Project Name:** `fox-fold-laundary-pos` (or your choice)
+- **Project Name:** `fold-fox-laundry-pos` (or your choice)
 - **Framework Preset:** Vite
 - **Root Directory:** `Laundary-POS-System-Frontend` ⚠️ **CRITICAL!**
 - **Build Command:** `npm run build`
@@ -126,7 +126,7 @@ Click on **"Environment Variables"** and add:
 
 | Variable Name | Value | Example |
 |--------------|-------|---------|
-| `VITE_API_URL` | `https://your-backend-url.vercel.app/api` | `https://fox-fold-laundary-pos-backend.vercel.app/api` |
+| `VITE_API_URL` | `https://your-backend-url.vercel.app/api` | `https://fold-fox-laundry-pos-backend.vercel.app/api` |
 
 **Critical Points:**
 - ✅ Use **HTTPS** (not HTTP)
@@ -138,7 +138,7 @@ Click on **"Environment Variables"** and add:
 
 1. Click **"Deploy"**
 2. Wait 2-3 minutes for build and deployment
-3. You'll get a URL like: `https://fox-fold-laundary-pos.vercel.app`
+3. You'll get a URL like: `https://fold-fox-laundry-pos.vercel.app`
 
 ### Step 5: Test Your Application
 

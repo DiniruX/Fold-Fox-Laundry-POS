@@ -17,7 +17,7 @@ PORT=5000
 NODE_ENV=production
 
 # CORS - Frontend URLs (comma-separated for multiple domains)
-FRONTEND_URL=https://fox-fold-laundary-pos.vercel.app,https://www.yourotherdomain.com
+FRONTEND_URL=https://fold-fox-laundry-pos.vercel.app,https://www.yourotherdomain.com
 ```
 
 ### Optional Variables
@@ -40,12 +40,12 @@ TWILIO_PHONE_NUMBER=your-twilio-phone-number
 ### For Backend Deployment
 
 1. Go to [Vercel Dashboard](https://vercel.com/dashboard)
-2. Select your **backend project** (fox-fold-laundary-pos-test1)
+2. Select your **backend project** (fold-fox-laundry-pos-test1)
 3. Go to **Settings** → **Environment Variables**
 4. Add each variable:
    - **MONGO_URI**: Your MongoDB connection string
    - **JWT_SECRET**: A secure random string
-   - **FRONTEND_URL**: `https://fox-fold-laundary-pos.vercel.app`
+   - **FRONTEND_URL**: `https://fold-fox-laundry-pos.vercel.app`
    - **NODE_ENV**: `production`
 5. Select environments: Production, Preview, Development
 6. Click **Save**
@@ -54,10 +54,10 @@ TWILIO_PHONE_NUMBER=your-twilio-phone-number
 ### For Frontend Deployment
 
 1. Go to [Vercel Dashboard](https://vercel.com/dashboard)
-2. Select your **frontend project** (fox-fold-laundary-pos)
+2. Select your **frontend project** (fold-fox-laundry-pos)
 3. Go to **Settings** → **Environment Variables**
 4. Add:
-   - **VITE_API_URL**: `https://fox-fold-laundary-pos-test1.vercel.app/api`
+   - **VITE_API_URL**: `https://fold-fox-laundry-pos-test1.vercel.app/api`
 5. Select environments: Production, Preview, Development
 6. Click **Save**
 7. **Redeploy** your application
@@ -67,7 +67,7 @@ TWILIO_PHONE_NUMBER=your-twilio-phone-number
 If you have multiple frontend domains (e.g., production, staging, custom domain), use comma-separated values:
 
 ```env
-FRONTEND_URL=https://fox-fold-laundary-pos.vercel.app,https://staging.yourdomain.com,https://yourdomain.com
+FRONTEND_URL=https://fold-fox-laundry-pos.vercel.app,https://staging.yourdomain.com,https://yourdomain.com
 ```
 
 ## Local Development
@@ -107,7 +107,7 @@ After setting environment variables and redeploying:
 
 In your Vercel deployment logs, you should see:
 ```
-Allowed origins: [ 'http://localhost:5173', 'http://localhost:3000', 'https://fox-fold-laundary-pos.vercel.app' ]
+Allowed origins: [ 'http://localhost:5173', 'http://localhost:3000', 'https://fold-fox-laundry-pos.vercel.app' ]
 ```
 
 If you don't see your frontend URL in the list, the environment variable wasn't loaded correctly.

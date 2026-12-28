@@ -122,7 +122,7 @@ const Login = () => {
           <div className="flex justify-center mb-8">
             <img 
               src="/images/FFLogo.webp" 
-              alt="Fox Fold Logo"
+              alt="Fold Fox Logo"
               className="w-20 h-20 rounded-2xl shadow-2xl object-contain p-2"
             />
           </div>
