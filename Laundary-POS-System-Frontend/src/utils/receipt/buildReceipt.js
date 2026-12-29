@@ -9,9 +9,10 @@ import { getOrderStatusLabel } from '../../services/orderService';
 import { getClothingCategoryLabel } from '../../services/serviceService';
 import { getPageGeometry, loadPrinterSettings } from '../../services/printerSettings';
 import {
-  seg, line, center, spread, padLeft, padRight, wrap, sideBySide, toAscii,
+  seg, line, center, spread, padLeft, padRight, wrap, sideBySide, toAscii, fit, lineText,
   money, qty, fmtDate, fmtDay, fmtDateTime,
 } from './text';
+import { getLogo, isBlock, SPANNED, DOTS_PER_IN, BAND_DOTS } from './logo';
 
 const BUSINESS = {
   name: BUSINESS_NAME,
@@ -55,7 +56,47 @@ const titleRule = (title, width) => {
 // Sections
 // ---------------------------------------------------------------------------
 
-function header(width, { title }) {
+const businessContact = () => [BUSINESS.phone && `Tel: ${BUSINESS.phone}`, BUSINESS.email && `Email: ${BUSINESS.email}`]
+  .filter(Boolean)
+  .join('   |   ');
+
+/**
+ * Letterhead: the Fold Fox mark on the left, name/address/contact beside it.
+ * Printed in whole 24-dot graphics passes, then padded to `span` text lines.
+ */
+function logoHeader(logo, size, geometry) {
+  const width = geometry.columns;
+  const bands = logo.height / BAND_DOTS;
+  const textCol = Math.ceil((logo.width / DOTS_PER_IN) * geometry.cpi) + 2;
+  const textWidth = width - textCol;
+
+  const name = fit(toAscii(BUSINESS.name).toUpperCase(), Math.floor(textWidth / 2));
+  const text = [[seg(name, { b: true, w: true })]];
+  wrap(BUSINESS.address, textWidth, Math.max(1, bands - 2)).forEach((l) => text.push(line(l)));
+  const contact = businessContact();
+  if (contact && text.length < bands) text.push(line(fit(contact, textWidth)));
+
+  const top = Math.floor((bands - text.length) / 2);
+  const rows = Array.from({ length: bands }, (_, r) => text[r - top] || []);
+  const span = Math.ceil((bands * BAND_DOTS) / geometry.lineSpacing);
+
+  const block = {
+    kind: 'logo',
+    logo: size,
+    bands,
+    textCol,
+    rows,
+    span,
+    heightIn: span * geometry.lineHeightIn,
+    padDots: span * geometry.lineSpacing - bands * BAND_DOTS, // feed after the last pass
+  };
+  return [block, ...Array.from({ length: span - 1 }, () => SPANNED)];
+}
+
+function header(width, { title, settings, geometry }) {
+  const logo = settings?.logo && settings.logo !== 'off' ? getLogo(settings.logo) : null;
+  if (logo && geometry) return [...logoHeader(logo, settings.logo, geometry), titleRule(title, width)];
+
   const name = toAscii(BUSINESS.name).toUpperCase();
   const maxWideChars = Math.floor(width / 2);
   const wideName = name.length <= maxWideChars ? name : name.slice(0, maxWideChars);
@@ -63,9 +104,7 @@ function header(width, { title }) {
 
   const lines = [[seg(' '.repeat(pad)), seg(wideName, { b: true, w: true })]];
   if (BUSINESS.address) lines.push(line(center(BUSINESS.address, width)));
-  const contact = [BUSINESS.phone && `Tel: ${BUSINESS.phone}`, BUSINESS.email && `Email: ${BUSINESS.email}`]
-    .filter(Boolean)
-    .join('   |   ');
+  const contact = businessContact();
   if (contact) lines.push(line(center(contact, width)));
   lines.push(titleRule(title, width));
   return lines;
@@ -313,7 +352,7 @@ export function buildReceipt(order, { isReprint = false, settings = loadPrinterS
 
   const headerFor = (pageNo, total) => {
     const label = [title, isReprint && 'REPRINT', total > 1 && `PAGE ${pageNo} OF ${total}`].filter(Boolean).join(' - ');
-    return [...header(width, { title: label }), ...orderInfo(order, width)];
+    return [...header(width, { title: label, settings, geometry }), ...orderInfo(order, width)];
   };
   const { head: tableHead, rows } = itemTable(order, width);
 
@@ -334,6 +373,12 @@ export function buildReceipt(order, { isReprint = false, settings = loadPrinterS
 }
 
 /** Plain-text version (clipboard / debugging). */
+const entryText = (ln) => {
+  if (!isBlock(ln)) return [lineText(ln).trimEnd()];
+  if (ln.kind !== 'logo') return [];
+  return ln.rows.filter((r) => r.length).map((r) => lineText(r).trimEnd());
+};
+
 export const receiptToText = ({ pages }) =>
-  pages.map((p) => p.map((ln) => ln.map((s) => s.t).join('').trimEnd()).join('\n')).join('\n\n');
+  pages.map((p) => p.flatMap(entryText).join('\n')).join('\n\n');
 

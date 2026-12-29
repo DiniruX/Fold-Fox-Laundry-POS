@@ -3,6 +3,7 @@
  * Text mode only: fast, crisp, and hard enough to mark all 3 plies.
  */
 import { getPageGeometry } from '../../services/printerSettings';
+import { getLogo, logoBandColumns, isBlock } from './logo';
 
 const ESC = 0x1b;
 const CR = 0x0d;
@@ -27,6 +28,10 @@ const CMD = {
   wideOff: [ESC, 0x57, 0], // ESC W 0
   pageLength: (lines) => [ESC, 0x43, lines], // ESC C n  (lines, at current spacing)
   leftMargin: (cols) => [ESC, 0x6c, cols], // ESC l n
+  unidirectional: (on) => [ESC, 0x55, on ? 1 : 0], // ESC U n  (keeps graphics passes aligned)
+  feed180: (n) => [ESC, 0x4a, n], // ESC J n  feed n/180" (no line spacing change)
+  absPos60: (n) => [ESC, 0x24, n & 0xff, n >> 8], // ESC $  position in 1/60" from the left margin
+  image24: (cols) => [ESC, 0x2a, 39, cols & 0xff, cols >> 8], // ESC * 39  24-dot, 180 dpi graphics
 };
 
 const ascii = (text) => {
@@ -60,6 +65,42 @@ export function encodeEscP(pages, settings) {
   const bytes = [];
   const push = (arr) => { for (let i = 0; i < arr.length; i += 1) bytes.push(arr[i]); };
 
+  const pushText = (ln) => {
+    let bold = false;
+    let wide = false;
+    trimEnd(ln).forEach((s) => {
+      if (s.b !== bold) { push(s.b ? CMD.boldOn : CMD.boldOff); bold = s.b; }
+      if (s.w !== wide) { push(s.w ? CMD.wideOn : CMD.wideOff); wide = s.w; }
+      push(ascii(s.t));
+    });
+    if (bold) push(CMD.boldOff);
+    if (wide) push(CMD.wideOff);
+  };
+
+  // Logo letterhead: one 24-dot graphics pass per band, header text printed in
+  // the same pass, then feed the rest of the block's reserved lines.
+  const pushLogoBlock = (block) => {
+    const logo = getLogo(block.logo);
+    if (!logo) return;
+    const textPos = Math.round((block.textCol * 60) / g.cpi);
+    push(CMD.unidirectional(true));
+    for (let band = 0; band < block.bands; band += 1) {
+      push([CR]);
+      push(CMD.image24(logo.width));
+      push(logoBandColumns(logo, band));
+      const row = trimEnd(block.rows[band] || []);
+      if (row.length) {
+        push(CMD.absPos60(textPos));
+        pushText(row);
+      }
+      push([CR]);
+      push(CMD.feed180(24));
+    }
+    push(CMD.unidirectional(false));
+    let pad = Math.round(block.padDots);
+    while (pad > 0) { const n = Math.min(pad, 255); push(CMD.feed180(n)); pad -= n; }
+  };
+
   push(CMD.init);
   push(settings.quality === 'nlq' ? CMD.nlq : CMD.draft);
   push(CMD.roman);
@@ -77,15 +118,11 @@ export function encodeEscP(pages, settings) {
     for (let i = 0; i < g.topMarginLines; i += 1) push([CR, LF]);
 
     page.forEach((ln) => {
-      let bold = false;
-      let wide = false;
-      trimEnd(ln).forEach((s) => {
-        if (s.b !== bold) { push(s.b ? CMD.boldOn : CMD.boldOff); bold = s.b; }
-        if (s.w !== wide) { push(s.w ? CMD.wideOn : CMD.wideOff); wide = s.w; }
-        push(ascii(s.t));
-      });
-      if (bold) push(CMD.boldOff);
-      if (wide) push(CMD.wideOff);
+      if (isBlock(ln)) {
+        if (ln.kind === 'logo') pushLogoBlock(ln);
+        return; // 'spanned' placeholders: already covered by the block's feed
+      }
+      pushText(ln);
       push([CR, LF]);
     });
 

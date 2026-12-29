@@ -47,6 +47,7 @@ export const DEFAULT_PRINTER_SETTINGS = {
   topOffsetIn: 0.375,
   topMarginLines: 0,
   bottomMarginLines: 1,
+  logo: 'small', // 'small' | 'large' | 'off'  (see utils/receipt/logo.js)
   copyNote: 'Top copy: CUSTOMER   |   2nd & 3rd copies: SHOP',
   footerMessage: 'Please bring this receipt when collecting your clothes.',
   fallbackToBrowser: true,

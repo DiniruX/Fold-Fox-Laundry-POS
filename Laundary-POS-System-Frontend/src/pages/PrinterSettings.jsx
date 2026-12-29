@@ -12,6 +12,7 @@ import {
 } from '../services/printerSettings';
 import { checkAgent, listPrinters, printPages } from '../services/printService';
 import { buildSampleReceipt, buildAlignmentPage } from '../utils/receipt/testPages';
+import { LOGO_OPTIONS } from '../utils/receipt/logo';
 
 const fieldClass = 'w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-[#fe7f2d] focus:ring-[#fe7f2d]';
 const labelClass = 'block text-sm font-medium text-gray-700 mb-1';
@@ -277,6 +278,13 @@ const PrinterSettings = () => {
 
           {/* Receipt text */}
           <Section icon={DocumentTextIcon} title="Receipt text">
+            <div>
+              <label className={labelClass}>Logo (top left)</label>
+              <select className={fieldClass} value={settings.logo} onChange={(e) => set('logo')(e.target.value)}>
+                {LOGO_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-gray-500">Printed as graphics beside the shop name. Large looks sharper but leaves about one item line less per sheet.</p>
+            </div>
             <div>
               <label className={labelClass}>Copy note (bottom left)</label>
               <input className={fieldClass} value={settings.copyNote} maxLength={60} onChange={(e) => set('copyNote')(e.target.value)} />

@@ -4,6 +4,7 @@
  * browser-print fallback.
  */
 import { getPageGeometry } from '../../services/printerSettings';
+import { getLogo, isBlock, DOTS_PER_IN, BAND_DOTS } from './logo';
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -17,8 +18,25 @@ const renderSegment = (s) => {
   return s.b ? `<b>${text}</b>` : text;
 };
 
+const renderLogoBlock = (block) => {
+  const logo = getLogo(block.logo);
+  const bandIn = BAND_DOTS / DOTS_PER_IN;
+  const img = logo
+    ? `<img class="rc-logo-img" alt="" src="${logo.png}" style="width:${logo.width / DOTS_PER_IN}in;height:${logo.height / DOTS_PER_IN}in">`
+    : '';
+  const rows = block.rows
+    .map((r, i) => (r.length ? `<div class="rc-logo-row" style="top:${i * bandIn}in;left:${block.textCol}ch;line-height:${bandIn}in">${r.map(renderSegment).join('')}</div>` : ''))
+    .join('');
+  return `<div class="rc-logo" style="height:${block.heightIn}in">${img}${rows}</div>`;
+};
+
+const renderEntry = (ln) => {
+  if (!isBlock(ln)) return `<div class="rc-line">${ln.map(renderSegment).join('') || '&nbsp;'}</div>`;
+  return ln.kind === 'logo' ? renderLogoBlock(ln) : '';
+};
+
 export const renderPagesHtml = (pages) => pages
-  .map((page) => `<div class="rc-page">${page.map((ln) => `<div class="rc-line">${ln.map(renderSegment).join('') || '&nbsp;'}</div>`).join('')}</div>`)
+  .map((page) => `<div class="rc-page">${page.map(renderEntry).join('')}</div>`)
   .join('');
 
 /** CSS that reproduces the printer's pitch, line spacing and page size in real inches. */
@@ -47,6 +65,9 @@ export const receiptCss = (settings, { forPaper = false } = {}) => {
     .rc-line { height: ${lineHeightIn}in; }
     .rc-w { display: inline-block; width: 2ch; transform: scaleX(2); transform-origin: 0 0; }
     .rc-page b { font-weight: 700; }
+    .rc-logo { position: relative; }
+    .rc-logo-img { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+    .rc-logo-row { position: absolute; }
   `;
 };
 
