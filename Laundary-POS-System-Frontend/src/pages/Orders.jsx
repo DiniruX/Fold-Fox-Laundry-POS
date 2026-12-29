@@ -13,7 +13,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import OrderList from '../components/orders/OrderList';
 import OrderAnalytics from '../components/orders/OrderAnalytics';
 import PaymentModal from '../components/orders/PaymentModal';
-import { useOrders, formatOrderAmount, useDeleteOrder } from '../services/orderService';
+import { useOrdersOverview, formatOrderAmount, useDeleteOrder } from '../services/orderService';
 import toast from 'react-hot-toast';
 
 const Orders = () => {
@@ -69,14 +69,9 @@ const Orders = () => {
     }
   };
 
-  // Fetch order statistics using the hook directly
-  const { data: statsData } = useOrders({
-    page: 1,
-    limit: 1,
-  });
-
-  const stats = statsData?.stats || {};
-  const recentOrders = statsData?.orders?.slice(0, 5) || [];
+  // Live workflow counts + today's takings (all orders, not the list filters)
+  const { data: overview } = useOrdersOverview();
+  const stats = overview || {};
 
   return (
     <div className="space-y-6">
@@ -128,7 +123,7 @@ const Orders = () => {
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-500">Pending Orders</p>
               <p className="text-2xl font-bold text-gray-900">{stats.pendingOrders || 0}</p>
-              <p className="text-xs text-gray-500 mt-1">Requires attention</p>
+              <p className="text-xs text-gray-500 mt-1">Collected / received, not started</p>
             </div>
           </div>
         </div>
@@ -142,7 +137,7 @@ const Orders = () => {
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-500">In Progress</p>
               <p className="text-2xl font-bold text-gray-900">{stats.processingOrders || 0}</p>
-              <p className="text-xs text-gray-500 mt-1">Currently processing</p>
+              <p className="text-xs text-gray-500 mt-1">Washing, drying, ironing…</p>
             </div>
           </div>
         </div>
@@ -156,7 +151,7 @@ const Orders = () => {
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-500">Ready</p>
               <p className="text-2xl font-bold text-gray-900">{stats.readyOrders || 0}</p>
-              <p className="text-xs text-gray-500 mt-1">For pickup/delivery</p>
+              <p className="text-xs text-gray-500 mt-1">Packed / out for delivery</p>
             </div>
           </div>
         </div>
@@ -170,7 +165,9 @@ const Orders = () => {
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-500">Today's Revenue</p>
               <p className="text-2xl font-bold text-gray-900">{formatOrderAmount(stats.todayRevenue || 0)}</p>
-              <p className="text-xs text-gray-500 mt-1">{stats.todayOrders || 0} orders</p>
+              <p className="text-xs text-gray-500 mt-1">
+                Payments received · {stats.todayOrders || 0} new order{stats.todayOrders === 1 ? '' : 's'} today
+              </p>
             </div>
           </div>
         </div>

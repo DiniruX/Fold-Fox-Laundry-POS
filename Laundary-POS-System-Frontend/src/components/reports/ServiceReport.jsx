@@ -30,6 +30,7 @@ const ServiceReport = () => {
   const [exporting, setExporting] = useState(null); // 'xlsx' | 'pdf' | null
   const [data, setData] = useState([]);
   const [categoryData, setCategoryData] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [filters, setFilters] = useState({
     startDate: '',
     endDate: '',
@@ -49,6 +50,7 @@ const ServiceReport = () => {
       const response = await getServiceReport(params);
       setData(response.serviceData || []);
       setCategoryData(response.categoryData || []);
+      setSummary(response.summary || null);
     } catch (error) {
       toast.error('Failed to fetch service report');
       console.error('Error fetching service report:', error);
@@ -89,7 +91,8 @@ const ServiceReport = () => {
   const totalRevenue = data.reduce((sum, item) => sum + (item.totalRevenue || 0), 0);
   const totalQuantity = data.reduce((sum, item) => sum + (item.totalQuantity || 0), 0);
   const totalWeight = data.reduce((sum, item) => sum + (item.totalWeight || 0), 0);
-  const totalOrders = data.reduce((sum, item) => sum + item.orderCount, 0);
+  // Each order once, however many services it used (summing per-service counts double counts)
+  const totalOrders = summary?.totalOrders ?? data.reduce((sum, item) => sum + item.orderCount, 0);
 
   const formatCurrency = (amount) => formatOrderAmount(amount ?? 0);
 
@@ -159,7 +162,7 @@ const ServiceReport = () => {
         <div className="bg-white rounded-lg shadow p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Total Items</p>
+              <p className="text-sm text-gray-600">Total Pieces</p>
               <p className="text-2xl font-bold text-gray-900">{totalQuantity}</p>
               {totalWeight > 0 && <p className="text-xs text-gray-500">+ {totalWeight.toFixed(1)} kg weighed</p>}
             </div>
@@ -251,8 +254,12 @@ const ServiceReport = () => {
                       <p className="text-lg font-bold text-green-600">{formatCurrency(item.totalRevenue)}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500">Quantity</p>
-                      <p className="text-lg font-bold text-blue-600">{item.totalQuantity}</p>
+                      <p className="text-xs text-gray-500">{item.totalQuantity > 0 || !item.totalWeight ? 'Pieces' : 'Weight'}</p>
+                      <p className="text-lg font-bold text-blue-600">
+                        {item.totalQuantity > 0 || !item.totalWeight
+                          ? item.totalQuantity
+                          : `${Number(item.totalWeight).toFixed(1)} kg`}
+                      </p>
                     </div>
                   </div>
                 </div>

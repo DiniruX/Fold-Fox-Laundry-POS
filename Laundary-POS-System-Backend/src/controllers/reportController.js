@@ -4,6 +4,13 @@ const Service = require('../models/Service');
 const Expense = require('../models/Expense');
 const ExcelJS = require('exceljs');
 const { buildReportPdf, fmtMoney, describePeriod } = require('../utils/reportPdf');
+const {
+  resolveOffset,
+  startOfDay: shopStartOfDay,
+  endOfDay: shopEndOfDay,
+  startOfMonth: shopStartOfMonth
+} = require('../utils/shopTime');
+const { ORDER_STAGE_GROUPS, sumPaymentsReceived } = require('../utils/orderMetrics');
 
 const wantsPdf = (req) => String(req.query.format || '').toLowerCase() === 'pdf';
 const periodLabel = (groupBy) => ({ day: 'Daily', week: 'Weekly', month: 'Monthly' }[groupBy] || 'Daily');
@@ -84,73 +91,55 @@ const styleHeaderRow = (worksheet) => {
   worksheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
 };
 
+/**
+ * Dashboard figures. Days and months follow the shop's calendar (?tz from the
+ * browser, else the shop default), and revenue means money actually received
+ * (completed payments, by payment date), the same rule as the Income report.
+ */
 const getDashboardStats = async (req, res) => {
   try {
-    const today = new Date();
-    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    
-    // Today's stats
-    const todayOrders = await Order.countDocuments({
-      createdAt: { $gte: startOfDay },
-      isDeleted: { $ne: true }
-    });
-    
-    const todayRevenue = await Order.aggregate([
-      {
-        $match: {
-          createdAt: { $gte: startOfDay },
-          balanceAmount: { $lte: 0 },  // Only include fully paid orders
-          isDeleted: { $ne: true }
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          total: { $sum: '$totalAmount' }
-        }
-      }
-    ]);
-    
-    // This month's stats
-    const monthOrders = await Order.countDocuments({
-      createdAt: { $gte: startOfMonth },
-      isDeleted: { $ne: true }
-    });
-    
-    const monthRevenue = await Order.aggregate([
-      {
-        $match: {
-          createdAt: { $gte: startOfMonth },
-          balanceAmount: { $lte: 0 },  // Only include fully paid orders
-          isDeleted: { $ne: true }
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          total: { $sum: '$totalAmount' }
-        }
-      }
-    ]);
-    
-    // Total customers
-    const totalCustomers = await Customer.countDocuments({});
-    
-    // Pending orders
-    const pendingOrders = await Order.countDocuments({
-      status: { $nin: ['deliver', 'complete'] },
-      orderPhase: { $ne: 'cancelled' },
-      isDeleted: { $ne: true }
-    });
+    const offset = resolveOffset(req.query.tz);
+    const now = new Date();
+    const todayStart = shopStartOfDay(now, offset);
+    const todayEnd = shopEndOfDay(now, offset);
+    const monthStart = shopStartOfMonth(now, offset);
+    const lastMonthStart = shopStartOfMonth(now, offset, -1);
+    // Same point in last month (for "vs last month" on month-to-date figures)
+    const lastMonthSamePoint = new Date(Math.min(
+      lastMonthStart.getTime() + (now.getTime() - monthStart.getTime()),
+      monthStart.getTime() - 1
+    ));
 
-    // Deliveries due today (scheduled delivery orders not yet completed)
-    const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
-    const liveToday = { orderPhase: { $ne: 'cancelled' }, isDeleted: { $ne: true } };
+    const [
+      todayOrders,
+      monthOrders,
+      lastMonthOrders,
+      todayIncome,
+      monthIncome,
+      lastMonthIncome,
+      totalCustomers,
+      newCustomersThisMonth,
+      pendingOrders,
+      readyOrders
+    ] = await Promise.all([
+      Order.countDocuments(Order.liveMatch({ createdAt: { $gte: todayStart, $lte: todayEnd } })),
+      Order.countDocuments(Order.liveMatch({ createdAt: { $gte: monthStart } })),
+      Order.countDocuments(Order.liveMatch({ createdAt: { $gte: lastMonthStart, $lte: lastMonthSamePoint } })),
+      sumPaymentsReceived(todayStart, todayEnd),
+      sumPaymentsReceived(monthStart, null),
+      sumPaymentsReceived(lastMonthStart, lastMonthSamePoint),
+      Customer.countDocuments({}),
+      Customer.countDocuments({ createdAt: { $gte: monthStart } }),
+      // Every live order that isn't finished yet
+      Order.countDocuments(Order.liveMatch({ status: { $nin: ['complete', 'cancelled'] } })),
+      Order.countDocuments(Order.liveMatch({ status: { $in: ORDER_STAGE_GROUPS.ready } }))
+    ]);
+
+    // Scheduled for today and not yet done
     const [todayDeliveries, todayPickups, todayHandovers] = await Promise.all([
-      Order.countDocuments({ ...liveToday, deliveryRequired: true, expectedDeliveryDate: { $gte: startOfDay, $lte: endOfToday }, status: { $ne: 'complete' } }),
-      Order.countDocuments({ ...liveToday, pickupRequired: true, expectedPickupDate: { $gte: startOfDay, $lte: endOfToday }, status: 'pickup' }),
-      Order.countDocuments({ ...liveToday, shopHandoverRequired: true, expectedHandoverDate: { $gte: startOfDay, $lte: endOfToday }, status: { $ne: 'complete' } })
+      Order.countDocuments(Order.liveMatch({ deliveryRequired: true, expectedDeliveryDate: { $gte: todayStart, $lte: todayEnd }, status: { $nin: ['complete', 'cancelled'] } })),
+      Order.countDocuments(Order.liveMatch({ pickupRequired: true, expectedPickupDate: { $gte: todayStart, $lte: todayEnd }, status: 'pickup' })),
+      Order.countDocuments(Order.liveMatch({ shopHandoverRequired: true, expectedHandoverDate: { $gte: todayStart, $lte: todayEnd }, status: { $nin: ['complete', 'cancelled'] } }))
     ]);
 
     // Expenses (admin-only figure; cashiers simply don't render it)
@@ -158,22 +147,31 @@ const getDashboardStats = async (req, res) => {
     let monthExpenses = 0;
     if (req.user?.role === 'admin') {
       const [todayExp, monthExp] = await Promise.all([
-        Expense.summarize(startOfDay, null),
-        Expense.summarize(startOfMonth, null)
+        Expense.summarize(todayStart, todayEnd),
+        Expense.summarize(monthStart, null)
       ]);
       todayExpenses = todayExp.totalAmount;
       monthExpenses = monthExp.totalAmount;
     }
 
+    // % change vs the same stretch of last month; null when there's nothing to compare
+    const pctChange = (current, previous) =>
+      previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
+
     res.json({
       success: true,
       stats: {
         todayOrders,
-        todayRevenue: todayRevenue[0]?.total || 0,
+        todayRevenue: todayIncome.amount,
+        todayPayments: todayIncome.count,
         monthOrders,
-        monthRevenue: monthRevenue[0]?.total || 0,
+        monthRevenue: monthIncome.amount,
+        monthOrdersChange: pctChange(monthOrders, lastMonthOrders),
+        monthRevenueChange: pctChange(monthIncome.amount, lastMonthIncome.amount),
         totalCustomers,
+        newCustomersThisMonth,
         pendingOrders,
+        readyOrders,
         todayExpenses,
         monthExpenses,
         todayDeliveries,
@@ -195,10 +193,8 @@ const getRevenueReport = async (req, res) => {
     const { startDate, endDate, groupBy = 'day' } = req.query;
     
     
-    let matchStage = { 
-      balanceAmount: { $lte: 0 },  // Only include fully paid orders
-      isDeleted: { $ne: true }
-    };
+    // Fully paid, live (not deleted / cancelled) orders
+    let matchStage = Order.liveMatch({ balanceAmount: { $lte: Order.BALANCE_EPSILON } });
     
     const dateRange = buildDateRange(startDate, endDate, req.query.tz);
     if (dateRange) matchStage.createdAt = dateRange;
@@ -268,7 +264,7 @@ const getCustomerReport = async (req, res) => {
   try {
     const { startDate, endDate, limit = 10 } = req.query;
     
-    let matchStage = { isDeleted: { $ne: true } };
+    let matchStage = Order.liveMatch(); // cancelled orders excluded
     
     const dateRange = buildDateRange(startDate, endDate, req.query.tz);
     if (dateRange) matchStage.createdAt = dateRange;
@@ -277,25 +273,29 @@ const getCustomerReport = async (req, res) => {
       { $match: matchStage },
       {
         $group: {
-          _id: '$customer',
+          // String key: older imported orders store the customer as a string
+          _id: Order.refKey('customer'),
           totalOrders: { $sum: 1 },
           totalSpent: { $sum: '$totalAmount' },
-          averageOrderValue: { $avg: '$totalAmount' }
+          averageOrderValue: { $avg: '$totalAmount' },
+          lastName: { $last: '$customerInfo.name' },
+          lastPhone: { $last: '$customerInfo.phone' }
         }
       },
       {
         $lookup: {
           from: 'customers',
-          localField: '_id',
-          foreignField: '_id',
+          let: { cid: Order.refObjectId('$_id') },
+          pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$cid'] } } }],
           as: 'customer'
         }
       },
-      { $unwind: '$customer' },
+      // Keep orders of customers removed since; show the name on the order
+      { $unwind: { path: '$customer', preserveNullAndEmptyArrays: true } },
       {
         $project: {
-          customerName: '$customer.fullName',
-          phoneNumber: '$customer.phoneNumber',
+          customerName: { $ifNull: ['$customer.fullName', '$lastName'] },
+          phoneNumber: { $ifNull: ['$customer.phoneNumber', '$lastPhone'] },
           totalOrders: 1,
           totalSpent: 1,
           averageOrderValue: 1
@@ -305,9 +305,17 @@ const getCustomerReport = async (req, res) => {
       { $limit: Math.min(parseInt(limit) || 10, 100) }
     ]);
     
+    // Totals across every customer in the period (the table shows only the top N)
+    const [summary] = await Order.aggregate([
+      { $match: matchStage },
+      { $group: { _id: null, customers: { $addToSet: Order.refKey('customer') }, totalOrders: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } },
+      { $project: { _id: 0, totalCustomers: { $size: '$customers' }, totalOrders: 1, totalSpent: { $round: ['$totalSpent', 2] } } }
+    ]);
+
     res.json({
       success: true,
-      customerData
+      customerData,
+      summary: summary || { totalCustomers: 0, totalOrders: 0, totalSpent: 0 }
     });
   } catch (error) {
     res.status(500).json({
@@ -322,7 +330,7 @@ const getServiceReport = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
     
-    let matchStage = { isDeleted: { $ne: true } };
+    let matchStage = Order.liveMatch(); // cancelled orders excluded
     
     const dateRange = buildDateRange(startDate, endDate, req.query.tz);
     if (dateRange) matchStage.createdAt = dateRange;
@@ -333,23 +341,29 @@ const getServiceReport = async (req, res) => {
       {
         $lookup: {
           from: 'services',
-          localField: 'items.service',
-          foreignField: '_id',
+          // Older imported orders store the service as a string
+          let: { sid: Order.refObjectId('$items.service') },
+          pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$sid'] } } }],
           as: 'service'
         }
       },
-      { $unwind: '$service' },
+      // Keep lines of services removed since; use the name on the order line
+      { $unwind: { path: '$service', preserveNullAndEmptyArrays: true } },
       {
         $group: {
-          _id: '$service._id',
-          serviceName: { $first: '$service.name' },
+          _id: Order.refKey('items.service'),
+          serviceName: { $first: { $ifNull: ['$service.name', '$items.serviceName'] } },
           serviceCategory: { $first: { $reduce: { input: '$service.statuses', initialValue: '', in: { $concat: ['$$value', { $cond: [{ $eq: ['$$value', ''] }, '', ' + '] }, '$$this'] } } } },
-          totalQuantity: { $sum: '$items.quantity' },
+          // Pieces only from per-piece lines (weighed lines carry quantity 1)
+          totalQuantity: { $sum: { $cond: [{ $gt: ['$items.weight', 0] }, 0, { $ifNull: ['$items.quantity', 0] }] } },
           totalWeight: { $sum: '$items.weight' },
           totalRevenue: { $sum: '$items.totalPrice' },
-          orderCount: { $sum: 1 }
+          // An order with two lines of the same service counts once
+          orderIds: { $addToSet: '$_id' }
         }
       },
+      { $addFields: { orderCount: { $size: '$orderIds' } } },
+      { $project: { orderIds: 0 } },
       { $sort: { totalRevenue: -1 } }
     ]);
 
@@ -361,17 +375,21 @@ const getServiceReport = async (req, res) => {
         $group: {
           _id: { $ifNull: ['$items.clothingCategory', 'normal_clothes'] },
           totalRevenue: { $sum: '$items.totalPrice' },
-          totalQuantity: { $sum: '$items.quantity' },
+          totalQuantity: { $sum: { $cond: [{ $gt: ['$items.weight', 0] }, 0, { $ifNull: ['$items.quantity', 0] }] } },
           totalWeight: { $sum: '$items.weight' }
         }
       },
       { $sort: { totalRevenue: -1 } }
     ]);
     
+    // Orders in the period (each counted once, however many services it used)
+    const totalOrders = await Order.countDocuments({ ...matchStage, 'items.0': { $exists: true } });
+
     res.json({
       success: true,
       serviceData,
-      categoryData
+      categoryData,
+      summary: { totalOrders }
     });
   } catch (error) {
     res.status(500).json({
@@ -387,10 +405,8 @@ const exportRevenueToExcel = async (req, res) => {
   try {
     const { startDate, endDate, groupBy = 'day' } = req.query;
     
-    let matchStage = { 
-      balanceAmount: { $lte: 0 },  // Only include fully paid orders
-      isDeleted: { $ne: true }
-    };
+    // Fully paid, live (not deleted / cancelled) orders
+    let matchStage = Order.liveMatch({ balanceAmount: { $lte: Order.BALANCE_EPSILON } });
     
     const dateRange = buildDateRange(startDate, endDate, req.query.tz);
     if (dateRange) matchStage.createdAt = dateRange;
@@ -586,7 +602,7 @@ const exportCustomerToExcel = async (req, res) => {
   try {
     const { startDate, endDate, limit = 100 } = req.query;
     
-    let matchStage = { isDeleted: { $ne: true } };
+    let matchStage = Order.liveMatch(); // cancelled orders excluded
     
     const dateRange = buildDateRange(startDate, endDate, req.query.tz);
     if (dateRange) matchStage.createdAt = dateRange;
@@ -595,25 +611,29 @@ const exportCustomerToExcel = async (req, res) => {
       { $match: matchStage },
       {
         $group: {
-          _id: '$customer',
+          // String key: older imported orders store the customer as a string
+          _id: Order.refKey('customer'),
           totalOrders: { $sum: 1 },
           totalSpent: { $sum: '$totalAmount' },
-          averageOrderValue: { $avg: '$totalAmount' }
+          averageOrderValue: { $avg: '$totalAmount' },
+          lastName: { $last: '$customerInfo.name' },
+          lastPhone: { $last: '$customerInfo.phone' }
         }
       },
       {
         $lookup: {
           from: 'customers',
-          localField: '_id',
-          foreignField: '_id',
+          let: { cid: Order.refObjectId('$_id') },
+          pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$cid'] } } }],
           as: 'customer'
         }
       },
-      { $unwind: '$customer' },
+      // Keep orders of customers removed since; show the name on the order
+      { $unwind: { path: '$customer', preserveNullAndEmptyArrays: true } },
       {
         $project: {
-          customerName: '$customer.fullName',
-          phoneNumber: '$customer.phoneNumber',
+          customerName: { $ifNull: ['$customer.fullName', '$lastName'] },
+          phoneNumber: { $ifNull: ['$customer.phoneNumber', '$lastPhone'] },
           email: '$customer.email',
           totalOrders: 1,
           totalSpent: 1,
@@ -632,9 +652,10 @@ const exportCustomerToExcel = async (req, res) => {
         subtitle: `Top ${customerData.length} customers by spend · ${describePeriod(startDate, endDate)}`,
         filename: 'customer-report.pdf',
         summary: [
-          { label: 'Customers', value: customerData.length, color: '#3b82f6' },
-          { label: 'Total Revenue', value: fmtMoney(totalSpent), color: '#10b981' },
-          { label: 'Total Orders', value: totalOrders, color: '#8b5cf6' }
+          // Figures for the customers listed (the top N by spend)
+          { label: 'Customers Listed', value: customerData.length, color: '#3b82f6' },
+          { label: 'Their Revenue', value: fmtMoney(totalSpent), color: '#10b981' },
+          { label: 'Their Orders', value: totalOrders, color: '#8b5cf6' }
         ],
         sections: [{
           heading: 'Top customers',
@@ -714,7 +735,7 @@ const exportServiceToExcel = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
     
-    let matchStage = { isDeleted: { $ne: true } };
+    let matchStage = Order.liveMatch(); // cancelled orders excluded
     
     const dateRange = buildDateRange(startDate, endDate, req.query.tz);
     if (dateRange) matchStage.createdAt = dateRange;
@@ -725,23 +746,29 @@ const exportServiceToExcel = async (req, res) => {
       {
         $lookup: {
           from: 'services',
-          localField: 'items.service',
-          foreignField: '_id',
+          // Older imported orders store the service as a string
+          let: { sid: Order.refObjectId('$items.service') },
+          pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$sid'] } } }],
           as: 'service'
         }
       },
-      { $unwind: '$service' },
+      // Keep lines of services removed since; use the name on the order line
+      { $unwind: { path: '$service', preserveNullAndEmptyArrays: true } },
       {
         $group: {
-          _id: '$service._id',
-          serviceName: { $first: '$service.name' },
+          _id: Order.refKey('items.service'),
+          serviceName: { $first: { $ifNull: ['$service.name', '$items.serviceName'] } },
           serviceCategory: { $first: { $reduce: { input: '$service.statuses', initialValue: '', in: { $concat: ['$$value', { $cond: [{ $eq: ['$$value', ''] }, '', ' + '] }, '$$this'] } } } },
-          totalQuantity: { $sum: '$items.quantity' },
+          // Pieces only from per-piece lines (weighed lines carry quantity 1)
+          totalQuantity: { $sum: { $cond: [{ $gt: ['$items.weight', 0] }, 0, { $ifNull: ['$items.quantity', 0] }] } },
           totalWeight: { $sum: '$items.weight' },
           totalRevenue: { $sum: '$items.totalPrice' },
-          orderCount: { $sum: 1 }
+          // An order with two lines of the same service counts once
+          orderIds: { $addToSet: '$_id' }
         }
       },
+      { $addFields: { orderCount: { $size: '$orderIds' } } },
+      { $project: { orderIds: 0 } },
       { $sort: { totalRevenue: -1 } }
     ]);
     

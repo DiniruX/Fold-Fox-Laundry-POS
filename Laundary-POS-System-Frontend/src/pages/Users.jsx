@@ -12,6 +12,7 @@ import {
 import UserList from '../components/users/UserList';
 import UserAnalytics from '../components/users/UserAnalytics';
 import PasswordChangeModal from '../components/users/PasswordChangeModal';
+import { getUserStats } from '../services/userService';
 
 const Users = () => {
   const navigate = useNavigate();
@@ -79,17 +80,28 @@ const Users = () => {
     setSelectedUserName('');
   };
 
-  // Handle stats update from UserList (stable identity; skip no-op updates)
-  const handleStatsUpdate = useCallback((stats) => {
-    setUserStats((prev) => (
-      prev.totalUsers === stats.totalUsers &&
-      prev.activeUsers === stats.activeUsers &&
-      prev.inactiveUsers === stats.inactiveUsers &&
-      prev.adminUsers === stats.adminUsers
-        ? prev
-        : stats
-    ));
+  // Header counts come from the server across all users (the list only holds
+  // one filtered page). Re-read whenever the list reloads.
+  const loadUserStats = useCallback(async () => {
+    const result = await getUserStats();
+    if (!result.success || !result.data) return;
+    const { total = 0, active = 0, inactive = 0, byRole = {} } = result.data;
+    setUserStats({
+      totalUsers: total,
+      activeUsers: active,
+      inactiveUsers: inactive,
+      adminUsers: byRole.admin?.total || 0,
+    });
   }, []);
+
+  useEffect(() => {
+    loadUserStats();
+  }, [loadUserStats, refreshKey]);
+
+  // UserList reports after every load (create / delete / toggle): refresh the counts
+  const handleStatsUpdate = useCallback(() => {
+    loadUserStats();
+  }, [loadUserStats]);
 
   const tabs = [
     { id: 'list', name: 'User List', icon: UserGroupIcon },

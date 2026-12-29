@@ -10,6 +10,7 @@ export const ORDER_QUERY_KEYS = {
   ORDER_ANALYTICS: 'orderAnalytics',
   ORDER_STATS: 'orderStats',
   PRICING_CONFIG: 'pricingConfig',
+  ORDERS_OVERVIEW: 'ordersOverview',
 };
 
 /**
@@ -41,6 +42,19 @@ export const calculateMinimumOrderAdjustment = (
   const itemsTotal = Number(subtotal) || 0;
   if (itemsTotal > 0 && (Number(exemptSubtotal) || 0) >= itemsTotal) return 0;
   return Math.round((minimumOrderAmount - base) * 100) / 100;
+};
+
+/**
+ * Live workflow snapshot for the Orders page header (pending / in progress /
+ * ready counts and today's takings).
+ */
+export const useOrdersOverview = () => {
+  return useQuery({
+    queryKey: [ORDER_QUERY_KEYS.ORDERS_OVERVIEW],
+    queryFn: () => ordersAPI.getOverview(),
+    select: (response) => response.data.data,
+    staleTime: 60 * 1000,
+  });
 };
 
 // React Query hooks
@@ -79,6 +93,7 @@ export const useCreateOrder = () => {
     mutationFn: (data) => ordersAPI.create(data),
     onSuccess: (response) => {
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS]);
+      queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS_OVERVIEW]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_ANALYTICS]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_STATS]);
       toast.success('Order created successfully');
@@ -97,6 +112,7 @@ export const useUpdateOrder = () => {
     mutationFn: ({ id, data }) => ordersAPI.update(id, data),
     onSuccess: (response, variables) => {
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS]);
+      queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS_OVERVIEW]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER, variables.id]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_ANALYTICS]);
       toast.success('Order updated successfully');
@@ -115,6 +131,7 @@ export const useUpdateOrderStatus = () => {
     mutationFn: ({ id, data }) => ordersAPI.updateStatus(id, data),
     onSuccess: (response, variables) => {
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS]);
+      queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS_OVERVIEW]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER, variables.id]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_ANALYTICS]);
       toast.success('Order status updated successfully');
@@ -133,6 +150,7 @@ export const useAddPayment = () => {
     mutationFn: ({ id, data }) => ordersAPI.addPayment(id, data),
     onSuccess: (response, variables) => {
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS]);
+      queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS_OVERVIEW]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER, variables.id]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_ANALYTICS]);
       toast.success('Payment added successfully');
@@ -151,6 +169,7 @@ export const useDeleteOrder = () => {
     mutationFn: (id) => ordersAPI.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS]);
+      queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS_OVERVIEW]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_ANALYTICS]);
       toast.success('Order deleted successfully');
     },
@@ -168,6 +187,7 @@ export const useBulkUpdateOrders = () => {
     mutationFn: (data) => ordersAPI.bulkUpdate(data),
     onSuccess: () => {
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS]);
+      queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDERS_OVERVIEW]);
       queryClient.invalidateQueries([ORDER_QUERY_KEYS.ORDER_ANALYTICS]);
       toast.success('Orders updated successfully');
     },

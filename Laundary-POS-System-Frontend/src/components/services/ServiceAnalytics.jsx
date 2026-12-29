@@ -39,6 +39,14 @@ const ServiceAnalytics = () => {
     popularServices = [],
   } = stats || {};
 
+  // Leaders by each measure (popularServices is ranked by number of orders)
+  const topBy = (key) => popularServices.reduce((best, svc) => ((svc[key] || 0) > (best?.[key] || 0) ? svc : best), null);
+  const topByOrders = popularServices[0] || null;
+  const topByRevenue = topBy('totalRevenue');
+  const topByPieces = topBy('totalQuantity');
+  const topByWeight = topBy('totalWeight');
+  const money = (n) => `LKR ${Number(n || 0).toLocaleString('en-LK', { maximumFractionDigits: 2 })}`;
+
   // Calculate percentages for price type breakdown
   const priceTypeData = Object.entries(priceTypeBreakdown).map(([priceType, count]) => ({
     priceType,
@@ -116,7 +124,7 @@ const ServiceAnalytics = () => {
               <CurrencyDollarIcon className="h-6 w-6 text-orange-600" />
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Average Price</p>
+              <p className="text-sm font-medium text-gray-600">Avg. Starting Price</p>
               <p className="text-2xl font-semibold text-gray-900">
                 LKR {overview.averagePrice ? overview.averagePrice.toFixed(2) : '0.00'}
               </p>
@@ -180,11 +188,13 @@ const ServiceAnalytics = () => {
                     <p className="text-xs text-gray-500">Orders</p>
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium text-gray-900">{service.totalQuantity}</p>
-                    <p className="text-xs text-gray-500">Quantity</p>
+                    <p className="text-sm font-medium text-gray-900">
+                      {service.totalQuantity > 0 || !service.totalWeight ? service.totalQuantity : `${Number(service.totalWeight).toFixed(1)} kg`}
+                    </p>
+                    <p className="text-xs text-gray-500">{service.totalQuantity > 0 || !service.totalWeight ? 'Pieces' : 'Weight'}</p>
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium text-green-600">LKR {service.totalRevenue}</p>
+                    <p className="text-sm font-medium text-green-600">{money(service.totalRevenue)}</p>
                     <p className="text-xs text-gray-500">Revenue</p>
                   </div>
                 </div>
@@ -204,12 +214,12 @@ const ServiceAnalytics = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="text-center p-4 bg-gray-50 rounded-lg">
             <ArrowTrendingUpIcon className="h-8 w-8 text-green-500 mx-auto mb-2" />
-            <p className="text-sm text-gray-600">Top Performing</p>
+            <p className="text-sm text-gray-600">Most Orders</p>
             <p className="text-lg font-semibold text-gray-900">
-              {popularServices[0]?.serviceName || 'N/A'}
+              {topByOrders?.serviceName || 'N/A'}
             </p>
             <p className="text-xs text-gray-500">
-              {popularServices[0]?.orderCount || 0} orders
+              {topByOrders?.orderCount || 0} orders
             </p>
           </div>
 
@@ -217,21 +227,22 @@ const ServiceAnalytics = () => {
             <CurrencyDollarIcon className="h-8 w-8 text-blue-500 mx-auto mb-2" />
             <p className="text-sm text-gray-600">Highest Revenue</p>
             <p className="text-lg font-semibold text-gray-900">
-              {popularServices[0]?.serviceName || 'N/A'}
+              {topByRevenue?.serviceName || 'N/A'}
             </p>
             <p className="text-xs text-gray-500">
-              LKR {popularServices[0]?.totalRevenue || 0}
+              {money(topByRevenue?.totalRevenue)}
             </p>
           </div>
 
           <div className="text-center p-4 bg-gray-50 rounded-lg">
             <ShoppingBagIcon className="h-8 w-8 text-purple-500 mx-auto mb-2" />
-            <p className="text-sm text-gray-600">Most Ordered</p>
+            <p className="text-sm text-gray-600">Highest Volume</p>
             <p className="text-lg font-semibold text-gray-900">
-              {popularServices[0]?.serviceName || 'N/A'}
+              {topByPieces?.serviceName || 'N/A'}
             </p>
             <p className="text-xs text-gray-500">
-              {popularServices[0]?.totalQuantity || 0} items
+              {topByPieces?.totalQuantity || 0} pieces
+              {topByWeight ? ` · most by weight: ${topByWeight.serviceName} (${Number(topByWeight.totalWeight).toFixed(1)} kg)` : ''}
             </p>
           </div>
         </div>

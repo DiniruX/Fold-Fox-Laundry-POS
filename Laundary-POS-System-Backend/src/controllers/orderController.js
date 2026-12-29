@@ -10,6 +10,8 @@ const {
   repriceExistingDiscount
 } = require('../utils/orderPricing');
 const { MINIMUM_ORDER_AMOUNT, EXPRESS_SERVICE_FEE, minimumOrderAdjustment, exemptItemsSubtotal, round2 } = require('../config/pricing');
+const { resolveOffset, startOfDay, endOfDay, buildDateRange, mongoTimezone, DAY } = require('../utils/shopTime');
+const { ORDER_STAGE_GROUPS, sumPaymentsReceived, dayGroupId } = require('../utils/orderMetrics');
 
 // Fields a client may never set directly on an order
 const PROTECTED_ORDER_FIELDS = [
@@ -388,13 +390,7 @@ const createOrder = async (req, res) => {
       Discount.updateOne({ _id: discountInfo.promotion }, { $inc: { usageCount: 1 } }).catch(() => {});
     }
 
-    // Update customer's order count and spend
-    await Customer.findByIdAndUpdate(customer._id, {
-      $inc: { 
-        'totalOrders': 1,
-        'totalSpent': totalAmount
-      }
-    });
+    // Customer order count / spend are refreshed by the Order save hook
 
     // Orders are confirmed on creation, so the first-order flag is set right away
     if (!customer.firstOrderCompleted) {
@@ -560,9 +556,12 @@ const getOrders = async (req, res) => {
     // Filter by payment status
     if (paymentStatus) {
       if (paymentStatus === 'paid') {
-        filter.balanceAmount = { $lte: 0 };
+        filter.balanceAmount = { $lte: Order.BALANCE_EPSILON };
       } else if (paymentStatus === 'unpaid') {
-        filter.balanceAmount = { $gt: 0 };
+        // Matches the "Unpaid Orders" widget: money still due on a live order
+        filter.balanceAmount = { $gt: Order.BALANCE_EPSILON };
+        filter.orderPhase = { $ne: 'cancelled' };
+        if (!filter.status) filter.status = { $ne: 'cancelled' };
       }
     }
 
@@ -576,13 +575,16 @@ const getOrders = async (req, res) => {
       filter.isExpressService = req.query.isExpressService === 'true' || req.query.isExpressService === true;
     }
 
+    // $expr: older imported orders store these references as strings
+    const exprs = [];
     if (customerId) {
-      filter.customer = customerId;
+      exprs.push({ $eq: [{ $toString: '$customer' }, String(customerId)] });
     }
 
     if (staffId) {
-      filter.assignedStaff = staffId;
+      exprs.push({ $in: [String(staffId), { $map: { input: { $ifNull: ['$assignedStaff', []] }, in: { $toString: '$$this' } } }] });
     }
+    if (exprs.length) filter.$expr = exprs.length === 1 ? exprs[0] : { $and: exprs };
 
     if (startDate || endDate) {
       filter.createdAt = {};
@@ -1175,16 +1177,7 @@ const deleteOrder = async (req, res) => {
       phase: order.orderPhase
     });
 
-    // Keep the customer's order count and spend in step
-    if (order.customer) {
-      await Customer.findByIdAndUpdate(order.customer._id || order.customer, {
-        $inc: { 
-          totalOrders: -1,
-          totalSpent: -order.totalAmount
-        }
-      });
-    }
-
+    // Customer order count / spend are refreshed by the Order delete hook
     // HARD DELETE - permanently remove from database
     await Order.findByIdAndDelete(id);
 
@@ -1210,49 +1203,28 @@ const deleteOrder = async (req, res) => {
 // Get order analytics
 const getOrderAnalytics = async (req, res) => {
   try {
-    const { startDate, endDate, groupBy = 'day' } = req.query;
+    const { startDate, endDate } = req.query;
+    const offset = resolveOffset(req.query.tz);
 
     const filter = { isDeleted: false };
-    if (startDate || endDate) {
-      filter.createdAt = {};
-      if (startDate) {
-        const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
-        filter.createdAt.$gte = start;
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        filter.createdAt.$lte = end;
-      }
-    }
+    const range = buildDateRange(startDate, endDate, offset);
+    if (range) filter.createdAt = range;
+    const liveFilter = Order.liveMatch(range ? { createdAt: range } : {});
 
-    const [
-      overview,
-      ordersByStatus,
-      dailyStats
-    ] = await Promise.all([
+    const [overview, ordersByStatus, dailyStats] = await Promise.all([
       Order.getOrderStats(filter),
+      // Status breakdown shows every order, cancelled included
       Order.aggregate([
         { $match: filter },
-        {
-          $group: {
-            _id: '$status',
-            count: { $sum: 1 },
-            totalAmount: { $sum: '$totalAmount' }
-          }
-        },
+        { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$totalAmount' } } },
         { $sort: { count: -1 } }
       ]),
+      // Per shop-calendar day, cancelled excluded
       Order.aggregate([
-        { $match: filter },
+        { $match: liveFilter },
         {
           $group: {
-            _id: {
-              year: { $year: '$createdAt' },
-              month: { $month: '$createdAt' },
-              day: { $dayOfMonth: '$createdAt' }
-            },
+            _id: dayGroupId('$createdAt', offset),
             orders: { $sum: 1 },
             revenue: { $sum: '$totalAmount' }
           }
@@ -1261,17 +1233,17 @@ const getOrderAnalytics = async (req, res) => {
       ])
     ]);
 
-    console.log('Analytics Filter:', filter);
-    console.log('Analytics Data:', {
-      overview,
-      ordersByStatusCount: ordersByStatus.length,
-      dailyStatsCount: dailyStats.length
-    });
+    // Calendar days in the range (for a true per-day average, quiet days included)
+    let dayCount = dailyStats.length;
+    if (range?.$gte) {
+      const to = range.$lte ? Math.min(range.$lte.getTime(), Date.now()) : Date.now();
+      dayCount = Math.max(1, Math.ceil((to - range.$gte.getTime()) / DAY));
+    }
 
     res.json({
       success: true,
       data: {
-        overview,
+        overview: { ...overview, dayCount },
         ordersByStatus,
         dailyStats
       }
@@ -1282,6 +1254,49 @@ const getOrderAnalytics = async (req, res) => {
       message: 'Failed to fetch order analytics',
       error: error.message
     });
+  }
+};
+
+/**
+ * @desc    Live workflow snapshot for the Orders page header
+ * @route   GET /api/orders/overview?tz=
+ * @access  Private
+ */
+const getOrdersOverview = async (req, res) => {
+  try {
+    const offset = resolveOffset(req.query.tz);
+    const now = new Date();
+    const todayStart = startOfDay(now, offset);
+    const todayEnd = endOfDay(now, offset);
+
+    const [statusCounts, todayOrders, todayPayments] = await Promise.all([
+      Order.aggregate([
+        { $match: Order.liveMatch({ status: { $nin: ['complete', 'cancelled'] } }) },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]),
+      Order.countDocuments(Order.liveMatch({ createdAt: { $gte: todayStart, $lte: todayEnd } })),
+      sumPaymentsReceived(todayStart, todayEnd)
+    ]);
+
+    const byStatus = Object.fromEntries(statusCounts.map((s) => [s._id, s.count]));
+    const sum = (keys) => keys.reduce((n, k) => n + (byStatus[k] || 0), 0);
+
+    res.json({
+      success: true,
+      data: {
+        // Waiting to start: being collected or received at the shop
+        pendingOrders: sum(ORDER_STAGE_GROUPS.pending),
+        // Being washed / dried / ironed / dry cleaned / folded
+        processingOrders: sum(ORDER_STAGE_GROUPS.processing),
+        // Packed or out for delivery, waiting for the customer
+        readyOrders: sum(ORDER_STAGE_GROUPS.ready),
+        todayOrders,
+        todayRevenue: todayPayments.amount,
+        todayPayments: todayPayments.count
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to fetch orders overview', error: error.message });
   }
 };
 
@@ -1322,6 +1337,12 @@ const bulkUpdateOrders = async (req, res) => {
           success: false,
           message: 'Invalid action'
         });
+    }
+
+    // Status changes / deletes can change what counts toward customer totals
+    if (action === 'updateStatus' || action === 'delete') {
+      const customerIds = await Order.distinct('customer', { _id: { $in: orderIds } });
+      await Promise.all(customerIds.map((cid) => Customer.refreshOrderStats(cid).catch(() => null)));
     }
 
     res.json({
@@ -1766,6 +1787,7 @@ module.exports = {
   addPayment,
   deleteOrder,
   getOrderAnalytics,
+  getOrdersOverview,
   bulkUpdateOrders,
   sendBankDetails,
   confirmOrderItems,

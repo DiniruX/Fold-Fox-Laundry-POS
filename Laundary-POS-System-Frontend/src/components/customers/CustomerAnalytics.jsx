@@ -42,40 +42,46 @@ const CustomerAnalytics = () => {
     );
   }
 
+  const periodLabel = { 7: 'last 7 days', 30: 'last 30 days', 90: 'last 90 days', 365: 'last year' }[timeRange] || `last ${timeRange} days`;
+  const share = (part) => (stats.totalCustomers > 0 ? Math.round(((part || 0) / stats.totalCustomers) * 100) : null);
+
+  // change: % vs the previous period of the same length (null → not shown)
   const analyticsCards = [
     {
       title: 'Total Customers',
       value: stats.totalCustomers || 0,
       icon: UsersIcon,
       color: 'bg-blue-500',
-      change: stats.customersGrowth || 0,
-      changeType: stats.customersGrowth >= 0 ? 'increase' : 'decrease',
+      note: `${stats.newCustomers || 0} new in the ${periodLabel}`,
+      change: stats.customersGrowth ?? null,
+      changeLabel: 'new customers vs previous period',
     },
     {
       title: 'Student Customers',
       value: stats.studentCustomers || 0,
       icon: AcademicCapIcon,
       color: 'bg-green-500',
-      change: stats.studentGrowth || 0,
-      changeType: stats.studentGrowth >= 0 ? 'increase' : 'decrease',
-      percentage: stats.totalCustomers > 0 ? Math.round((stats.studentCustomers / stats.totalCustomers) * 100) : 0,
+      percentage: share(stats.studentCustomers),
+      change: stats.studentGrowth ?? null,
+      changeLabel: 'new students vs previous period',
     },
     {
       title: 'Returning Customers',
       value: stats.returningCustomers || 0,
       icon: StarIcon,
       color: 'bg-yellow-500',
-      change: 0,
-      changeType: 'increase',
-      percentage: stats.totalCustomers > 0 ? Math.round(((stats.returningCustomers || 0) / stats.totalCustomers) * 100) : 0,
+      percentage: share(stats.returningCustomers),
+      note: 'Ordered more than once',
+      change: null,
     },
     {
-      title: 'Total Revenue',
+      title: 'Revenue',
       value: formatCurrency(stats.totalRevenue || 0),
       icon: CurrencyDollarIcon,
       color: 'bg-purple-500',
-      change: stats.revenueGrowth || 0,
-      changeType: stats.revenueGrowth >= 0 ? 'increase' : 'decrease',
+      note: `${stats.periodOrders || 0} orders in the ${periodLabel} · excl. cancelled`,
+      change: stats.revenueGrowth ?? null,
+      changeLabel: 'vs previous period',
     },
   ];
 
@@ -107,7 +113,8 @@ const CustomerAnalytics = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {analyticsCards.map((card) => {
           const Icon = card.icon;
-          const ChangeIcon = card.changeType === 'increase' ? ArrowTrendingUpIcon : ArrowTrendingDownIcon;
+          const changeType = (card.change || 0) >= 0 ? 'increase' : 'decrease';
+          const ChangeIcon = changeType === 'increase' ? ArrowTrendingUpIcon : ArrowTrendingDownIcon;
           
           return (
             <div key={card.title} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -115,31 +122,34 @@ const CustomerAnalytics = () => {
                 <div>
                   <p className="text-sm font-medium text-gray-500">{card.title}</p>
                   <p className="text-2xl font-semibold text-gray-900">{card.value}</p>
-                  {card.percentage && (
+                  {card.percentage !== null && card.percentage !== undefined && (
                     <p className="text-xs text-gray-500 mt-1">
-                      {card.percentage}% of total customers
+                      {card.percentage}% of all customers
                     </p>
                   )}
+                  {card.note && <p className="text-xs text-gray-500 mt-1">{card.note}</p>}
                 </div>
                 <div className={`p-3 rounded-lg ${card.color}`}>
                   <Icon className="h-6 w-6 text-white" />
                 </div>
               </div>
+              {typeof card.change === 'number' && (
               <div className="mt-4 flex items-center">
                 <ChangeIcon
                   className={`h-4 w-4 mr-1 ${
-                    card.changeType === 'increase' ? 'text-green-500' : 'text-red-500'
+                    changeType === 'increase' ? 'text-green-500' : 'text-red-500'
                   }`}
                 />
                 <span
                   className={`text-sm font-medium ${
-                    card.changeType === 'increase' ? 'text-green-600' : 'text-red-600'
+                    changeType === 'increase' ? 'text-green-600' : 'text-red-600'
                   }`}
                 >
                   {Math.abs(card.change)}%
                 </span>
-                <span className="text-sm text-gray-500 ml-1">vs previous period</span>
+                <span className="text-sm text-gray-500 ml-1">{card.changeLabel}</span>
               </div>
+              )}
             </div>
           );
         })}
@@ -150,6 +160,7 @@ const CustomerAnalytics = () => {
         {/* Top Customers by Spend */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">Top Customers by Spend</h3>
+          <p className="text-xs text-gray-500 -mt-3 mb-4">Orders placed in the {periodLabel}</p>
           {stats.topCustomers && stats.topCustomers.length > 0 ? (
             <div className="space-y-3">
               {stats.topCustomers.slice(0, 5).map((customer, index) => (
@@ -171,7 +182,7 @@ const CustomerAnalytics = () => {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-gray-500">No orders yet</p>
+            <p className="text-sm text-gray-500">No orders in this period</p>
           )}
         </div>
 

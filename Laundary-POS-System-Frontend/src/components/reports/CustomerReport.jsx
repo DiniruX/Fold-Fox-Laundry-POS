@@ -21,6 +21,7 @@ const CustomerReport = () => {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(null); // 'xlsx' | 'pdf' | null
   const [data, setData] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [filters, setFilters] = useState({
     startDate: '',
     endDate: '',
@@ -41,6 +42,7 @@ const CustomerReport = () => {
 
       const response = await getCustomerReport(params);
       setData(response.customerData || []);
+      setSummary(response.summary || null);
     } catch (error) {
       toast.error('Failed to fetch customer report');
       console.error('Error fetching customer report:', error);
@@ -73,9 +75,10 @@ const CustomerReport = () => {
     orders: item.totalOrders,
   }));
 
-  const totalCustomers = data.length;
-  const totalSpent = data.reduce((sum, item) => sum + (item.totalSpent || 0), 0);
-  const totalOrders = data.reduce((sum, item) => sum + item.totalOrders, 0);
+  // Totals across every customer in the period (the table lists only the top N)
+  const totalCustomers = summary?.totalCustomers ?? data.length;
+  const totalSpent = summary?.totalSpent ?? data.reduce((sum, item) => sum + (item.totalSpent || 0), 0);
+  const totalOrders = summary?.totalOrders ?? data.reduce((sum, item) => sum + item.totalOrders, 0);
 
   const formatCurrency = (amount) => formatOrderAmount(amount ?? 0);
 

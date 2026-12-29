@@ -12,7 +12,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useStaff } from '../hooks/useStaffService';
 import StaffList from '../components/staff/StaffList';
-import StaffAnalytics from '../components/staff/StaffAnalytics';
+import StaffAnalytics, { buildStaffStats } from '../components/staff/StaffAnalytics';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 
 const Staff = () => {
@@ -57,19 +57,11 @@ const Staff = () => {
     { id: 'analytics', name: 'Analytics', icon: ChartBarIcon },
   ];
 
-  // Calculate stats from staff data
+  // Stats from the full staff list (records carry no employment-status field,
+  // so the cards stick to what the data holds)
   const staffArray = Array.isArray(staff?.data?.staff) ? staff.data.staff : [];
-  const stats = {
-    totalStaff: staffArray.length,
-    activeStaff: staffArray.filter(s => s.employmentInfo?.status === 'active').length,
-    recentHires: staffArray.filter(s => {
-      const hireDate = new Date(s.employmentInfo?.hireDate);
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      return hireDate >= thirtyDaysAgo;
-    }).length,
-    onLeave: staffArray.filter(s => s.employmentInfo?.status === 'on_leave').length,
-  };
+  const stats = buildStaffStats(staffArray);
+  const totalStaff = staff?.data?.pagination?.totalStaff ?? stats.totalStaff;
 
   if (isLoading) {
     return (
@@ -146,7 +138,7 @@ const Staff = () => {
             </div>
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-500">Total Staff</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.totalStaff}</p>
+              <p className="text-2xl font-bold text-gray-900">{totalStaff}</p>
               <p className="text-xs text-gray-500 mt-1">All employees</p>
             </div>
           </div>
@@ -159,9 +151,9 @@ const Staff = () => {
               <CheckCircleIcon className="h-6 w-6 text-green-600" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-medium text-gray-500">Active</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.activeStaff}</p>
-              <p className="text-xs text-gray-500 mt-1">Currently working</p>
+              <p className="text-sm font-medium text-gray-500">Full Time</p>
+              <p className="text-2xl font-bold text-gray-900">{stats.fullTime}</p>
+              <p className="text-xs text-gray-500 mt-1">{stats.totalStaff - stats.fullTime} part time / contract / intern</p>
             </div>
           </div>
         </div>
@@ -187,9 +179,9 @@ const Staff = () => {
               <CalendarIcon className="h-6 w-6 text-yellow-600" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-medium text-gray-500">On Leave</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.onLeave}</p>
-              <p className="text-xs text-gray-500 mt-1">Currently away</p>
+              <p className="text-sm font-medium text-gray-500">Positions</p>
+              <p className="text-2xl font-bold text-gray-900">{stats.positions}</p>
+              <p className="text-xs text-gray-500 mt-1">Distinct roles</p>
             </div>
           </div>
         </div>
@@ -242,7 +234,7 @@ const Staff = () => {
               />
             )}
             {activeTab === 'analytics' && (
-              <StaffAnalytics stats={staff?.data} />
+              <StaffAnalytics stats={stats} />
             )}
           </div>
         </div>

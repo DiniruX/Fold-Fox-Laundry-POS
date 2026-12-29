@@ -162,7 +162,8 @@ export const useStaff = (refreshTrigger = 0) => {
     refetch,
   } = useQuery({
     queryKey: ['staff', refreshTrigger],
-    queryFn: () => staffService.getAllStaff(),
+    // Whole list (the API caps at 100): the page's counts are built from it
+    queryFn: () => staffService.getAllStaff({ limit: 100 }),
     staleTime: 5 * 60 * 1000, // 5 minutes
     cacheTime: 10 * 60 * 1000, // 10 minutes
   });

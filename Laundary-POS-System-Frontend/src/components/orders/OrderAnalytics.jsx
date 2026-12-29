@@ -5,20 +5,20 @@ import { formatOrderAmount, formatOrderDate } from '../../services/orderService'
 import LoadingSpinner from '../ui/LoadingSpinner';
 
 const OrderAnalytics = () => {
-  const [dateRange, setDateRange] = useState({
-    startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // Last 30 days
-    endDate: new Date().toISOString().split('T')[0], // Today
+  // Local calendar dates (toISOString would give the UTC date, a day off early in the morning)
+  const toDateInput = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const [dateRange, setDateRange] = useState(() => {
+    const today = new Date();
+    const start = new Date(today);
+    start.setDate(start.getDate() - 29); // last 30 days, today included
+    return { startDate: toDateInput(start), endDate: toDateInput(today) };
   });
 
   const { data: analytics, isLoading, error } = useOrderAnalytics({
     startDate: dateRange.startDate,
     endDate: dateRange.endDate,
   });
-
-  // Debug logging
-  console.log('Analytics Response:', analytics);
-  console.log('Loading:', isLoading);
-  console.log('Error:', error);
 
   if (isLoading) {
     return (
@@ -41,7 +41,9 @@ const OrderAnalytics = () => {
   const ordersByStatus = analytics?.ordersByStatus || [];
   const dailyStats = analytics?.dailyStats || [];
 
-  console.log('Processed Data:', { overview, ordersByStatus, dailyStats });
+  const liveOrders = overview.liveOrders ?? overview.totalOrders ?? 0;
+  const dayCount = overview.dayCount || dailyStats.length || 0;
+  const pct = (part, whole) => (whole > 0 ? Math.round(((part || 0) / whole) * 100) : 0);
 
   return (
     <div className="space-y-6">
@@ -91,6 +93,9 @@ const OrderAnalytics = () => {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-500">Total Orders</p>
               <p className="text-2xl font-semibold text-gray-900">{overview.totalOrders || 0}</p>
+              {overview.cancelledOrders > 0 && (
+                <p className="text-xs text-gray-500">incl. {overview.cancelledOrders} cancelled</p>
+              )}
             </div>
           </div>
         </div>
@@ -105,6 +110,7 @@ const OrderAnalytics = () => {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-500">Total Revenue</p>
               <p className="text-2xl font-semibold text-gray-900">{formatOrderAmount(overview.totalRevenue || 0)}</p>
+              <p className="text-xs text-gray-500">Order value, excl. cancelled</p>
             </div>
           </div>
         </div>
@@ -133,6 +139,9 @@ const OrderAnalytics = () => {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-500">Paid Orders</p>
               <p className="text-2xl font-semibold text-gray-900">{overview.paidOrders || 0}</p>
+              {overview.pendingOrders > 0 && (
+                <p className="text-xs text-gray-500">{overview.pendingOrders} with {formatOrderAmount(overview.outstandingBalance || 0)} due</p>
+              )}
             </div>
           </div>
         </div>
@@ -148,7 +157,7 @@ const OrderAnalytics = () => {
                 <div className="flex items-center">
                   <div className="w-3 h-3 bg-blue-500 rounded-full mr-3"></div>
                   <span className="text-sm font-medium text-gray-900 capitalize">
-                    {item._id.replace('_', ' ')}
+                    {String(item._id || 'unknown').replace(/_/g, ' ')}
                   </span>
                 </div>
                 <div className="text-right">
@@ -200,7 +209,7 @@ const OrderAnalytics = () => {
                       {formatOrderAmount(day.revenue)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {formatOrderAmount(day.revenue / day.orders)}
+                      {formatOrderAmount(day.orders > 0 ? day.revenue / day.orders : 0)}
                     </td>
                   </tr>
                 ))}
@@ -218,11 +227,8 @@ const OrderAnalytics = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-blue-100 text-sm">Completion Rate</p>
-              <p className="text-2xl font-bold">
-                {overview.totalOrders > 0 
-                  ? Math.round(((overview.paidOrders || 0) / overview.totalOrders) * 100)
-                  : 0}%
-              </p>
+              <p className="text-2xl font-bold">{pct(overview.completedOrders, liveOrders)}%</p>
+              <p className="text-blue-100 text-xs">{overview.completedOrders || 0} of {liveOrders} orders complete</p>
             </div>
             <div className="w-12 h-12 bg-blue-400 rounded-full flex items-center justify-center">
               <span className="text-xl">✓</span>
@@ -235,10 +241,9 @@ const OrderAnalytics = () => {
             <div>
               <p className="text-green-100 text-sm">Daily Average</p>
               <p className="text-2xl font-bold">
-                {dailyStats.length > 0 
-                  ? Math.round(dailyStats.reduce((sum, day) => sum + day.orders, 0) / dailyStats.length)
-                  : 0}
+                {dayCount > 0 ? (liveOrders / dayCount).toFixed(1) : 0}
               </p>
+              <p className="text-green-100 text-xs">orders per day over {dayCount} day{dayCount === 1 ? '' : 's'}</p>
             </div>
             <div className="w-12 h-12 bg-green-400 rounded-full flex items-center justify-center">
               <span className="text-xl">📈</span>
@@ -249,12 +254,9 @@ const OrderAnalytics = () => {
         <div className="bg-gradient-to-r from-purple-500 to-purple-600 p-6 rounded-lg text-white">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-purple-100 text-sm">Revenue Growth</p>
-              <p className="text-2xl font-bold">
-                {dailyStats.length > 1 
-                  ? `${Math.round(((dailyStats[dailyStats.length - 1]?.revenue || 0) / (dailyStats[dailyStats.length - 2]?.revenue || 1) - 1) * 100)}%`
-                  : '0%'}
-              </p>
+              <p className="text-purple-100 text-sm">Payment Rate</p>
+              <p className="text-2xl font-bold">{pct(overview.paidOrders, liveOrders)}%</p>
+              <p className="text-purple-100 text-xs">of orders fully paid</p>
             </div>
             <div className="w-12 h-12 bg-purple-400 rounded-full flex items-center justify-center">
               <span className="text-xl">💰</span>

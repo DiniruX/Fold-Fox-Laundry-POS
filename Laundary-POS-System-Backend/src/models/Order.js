@@ -468,52 +468,86 @@ orderSchema.pre('save', function(next) {
   next();
 });
 
-// Static method to get order statistics
-orderSchema.statics.getOrderStats = async function(filters = {}) {
-  // Build match condition
-  const matchCondition = { isDeleted: false };
-  
-  // Add filters
-  if (filters.createdAt) {
-    matchCondition.createdAt = filters.createdAt;
-  }
-  if (filters.status) {
-    matchCondition.status = filters.status;
-  }
-  
-  console.log('getOrderStats matchCondition:', matchCondition);
-  
-  const pipeline = [
-    { $match: matchCondition },
+/**
+ * Orders that count toward money and volume figures: not deleted and not
+ * cancelled. Use this everywhere a widget sums or averages orders.
+ */
+const LIVE_ORDER_MATCH = Object.freeze({
+  isDeleted: { $ne: true },
+  status: { $ne: 'cancelled' },
+  orderPhase: { $ne: 'cancelled' }
+});
+orderSchema.statics.liveMatch = (extra = {}) => ({ ...LIVE_ORDER_MATCH, ...extra });
+
+/**
+ * Orders imported before 2026-10-27 store references (customer, items.service,
+ * ...) as strings instead of ObjectIds. These helpers match either form.
+ *   refValues(id)       → [ObjectId, string] for $in inside aggregate() (not cast)
+ *   refExpr(field, id)  → $expr for find()/countDocuments() (which would cast a plain $in)
+ *   refKey(field)       → expression giving the reference as a string, for $group
+ *   refObjectId(expr)   → expression converting a string/ObjectId reference to ObjectId, for $lookup
+ */
+orderSchema.statics.refValues = (id) => {
+  const str = String(id);
+  return mongoose.isValidObjectId(str) ? [new mongoose.Types.ObjectId(str), str] : [str];
+};
+orderSchema.statics.refExpr = (field, id) => ({ $expr: { $eq: [{ $toString: `$${field}` }, String(id)] } });
+orderSchema.statics.refKey = (field) => ({ $toString: `$${field}` });
+orderSchema.statics.refObjectId = (expr) => ({ $convert: { input: expr, to: 'objectId', onError: null, onNull: null } });
+
+// A balance under one cent is rounding noise, not money owed
+orderSchema.statics.BALANCE_EPSILON = 0.009;
+
+/**
+ * Figures for a set of orders (the same filter the list uses, so the widgets
+ * always describe the orders on screen).
+ *   totalOrders        every matching order, cancelled included (= list count)
+ *   cancelledOrders    matching orders that were cancelled
+ *   totalRevenue       sum of order totals, cancelled excluded
+ *   averageOrderValue  totalRevenue / non-cancelled orders
+ *   paidOrders         non-cancelled orders with nothing left to pay
+ *   pendingOrders      non-cancelled orders with a balance due (unpaid/partial)
+ *   outstandingBalance sum of those balances
+ *   completedOrders    non-cancelled orders with status complete
+ */
+orderSchema.statics.getOrderStats = async function(filter = {}) {
+  const eps = 0.009;
+  const isCancelled = {
+    $or: [{ $eq: ['$status', 'cancelled'] }, { $eq: ['$orderPhase', 'cancelled'] }]
+  };
+  const live = { $not: [isCancelled] };
+  const due = { $and: [live, { $gt: ['$balanceAmount', eps] }] };
+
+  const [result] = await this.aggregate([
+    { $match: { ...filter, isDeleted: { $ne: true } } },
     {
       $group: {
         _id: null,
         totalOrders: { $sum: 1 },
-        totalRevenue: { $sum: '$totalAmount' },
-        averageOrderValue: { $avg: '$totalAmount' },
-        paidOrders: {
-          $sum: {
-            $cond: [{ $lte: ['$balanceAmount', 0] }, 1, 0]
-          }
-        },
-        pendingOrders: {
-          $sum: {
-            $cond: [{ $gt: ['$balanceAmount', 0] }, 1, 0]
-          }
-        }
+        cancelledOrders: { $sum: { $cond: [isCancelled, 1, 0] } },
+        liveOrders: { $sum: { $cond: [live, 1, 0] } },
+        totalRevenue: { $sum: { $cond: [live, '$totalAmount', 0] } },
+        paidOrders: { $sum: { $cond: [{ $and: [live, { $lte: ['$balanceAmount', eps] }] }, 1, 0] } },
+        pendingOrders: { $sum: { $cond: [due, 1, 0] } },
+        outstandingBalance: { $sum: { $cond: [due, '$balanceAmount', 0] } },
+        completedOrders: { $sum: { $cond: [{ $and: [live, { $eq: ['$status', 'complete'] }] }, 1, 0] } }
       }
     }
-  ];
+  ]);
 
-  const result = await this.aggregate(pipeline);
-  console.log('getOrderStats result:', result);
-  
-  return result[0] || {
-    totalOrders: 0,
-    totalRevenue: 0,
-    averageOrderValue: 0,
-    paidOrders: 0,
-    pendingOrders: 0
+  const r = result || {};
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const liveOrders = r.liveOrders || 0;
+  return {
+    totalOrders: r.totalOrders || 0,
+    cancelledOrders: r.cancelledOrders || 0,
+    liveOrders,
+    totalRevenue: round2(r.totalRevenue),
+    averageOrderValue: liveOrders > 0 ? round2(r.totalRevenue / liveOrders) : 0,
+    paidOrders: r.paidOrders || 0,
+    pendingOrders: r.pendingOrders || 0,
+    outstandingBalance: round2(r.outstandingBalance),
+    completedOrders: r.completedOrders || 0
   };
 };
 
@@ -693,5 +727,28 @@ orderSchema.methods.transitionPhase = function(newPhase, reason = '') {
   
   return this;
 };
+
+// Keep the customer's cached order count / spend in step with their orders
+const CUSTOMER_STAT_FIELDS = ['totalAmount', 'status', 'orderPhase', 'isDeleted', 'customer'];
+orderSchema.pre('save', function(next) {
+  this.$locals.refreshCustomer = this.isNew || CUSTOMER_STAT_FIELDS.some((f) => this.isModified(f));
+  next();
+});
+orderSchema.post('save', async function(doc) {
+  if (!doc.$locals?.refreshCustomer || !doc.customer) return;
+  try {
+    await mongoose.model('Customer').refreshOrderStats(doc.customer._id || doc.customer);
+  } catch (err) {
+    console.error('Failed to refresh customer stats:', err.message);
+  }
+});
+orderSchema.post('findOneAndDelete', async function(doc) {
+  if (!doc?.customer) return;
+  try {
+    await mongoose.model('Customer').refreshOrderStats(doc.customer._id || doc.customer);
+  } catch (err) {
+    console.error('Failed to refresh customer stats:', err.message);
+  }
+});
 
 module.exports = mongoose.model('Order', orderSchema);

@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 const Expense = require('../models/Expense');
 const Staff = require('../models/Staff');
-
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const shopTime = require('../utils/shopTime');
+const { resolveOffset } = shopTime;
 
 // Categories in use plus the suggested defaults, salary first, then alphabetical
 const listCategories = async () => {
@@ -10,7 +10,6 @@ const listCategories = async () => {
   const all = new Set([...Expense.SUGGESTED_CATEGORIES, ...used.filter(Boolean)]);
   return ['salary', ...[...all].filter(c => c !== 'salary').sort()];
 };
-const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 
 const pickExpenseFields = (body) => {
@@ -175,15 +174,25 @@ const getExpenseCategories = async (req, res) => {
  */
 const getExpenseSummary = async (req, res) => {
   try {
+    // Days and months follow the shop's calendar, not the server's (UTC)
+    const offset = resolveOffset(req.query.tz);
     const now = new Date();
-    const thisMonthStart = startOfMonth(now);
-    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const todayStart = shopTime.startOfDay(now, offset);
+    const todayEnd = shopTime.endOfDay(now, offset);
+    const thisMonthStart = shopTime.startOfMonth(now, offset);
+    const lastMonthStart = shopTime.startOfMonth(now, offset, -1);
     const lastMonthEnd = new Date(thisMonthStart.getTime() - 1);
+    // Same stretch of last month as this month so far (1st → today's date)
+    const lastMonthToDateEnd = new Date(Math.min(
+      lastMonthStart.getTime() + (todayEnd.getTime() - thisMonthStart.getTime()),
+      lastMonthEnd.getTime()
+    ));
 
-    const [today, thisMonth, lastMonth] = await Promise.all([
-      Expense.summarize(startOfDay(now), endOfDay(now)),
+    const [today, thisMonth, lastMonth, lastMonthToDate] = await Promise.all([
+      Expense.summarize(todayStart, todayEnd),
       Expense.summarize(thisMonthStart, null),
-      Expense.summarize(lastMonthStart, lastMonthEnd)
+      Expense.summarize(lastMonthStart, lastMonthEnd),
+      Expense.summarize(lastMonthStart, lastMonthToDateEnd)
     ]);
 
     const salaryThisMonth = thisMonth.byCategory.find(c => c.category === 'salary')?.amount || 0;
@@ -198,6 +207,7 @@ const getExpenseSummary = async (req, res) => {
         thisMonthSalaries: salaryThisMonth,
         thisMonthOther: thisMonth.totalAmount - salaryThisMonth,
         lastMonth: lastMonth.totalAmount,
+        lastMonthToDate: lastMonthToDate.totalAmount,
         byCategory: thisMonth.byCategory
       }
     });

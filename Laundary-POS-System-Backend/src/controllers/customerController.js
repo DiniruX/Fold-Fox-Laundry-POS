@@ -1,6 +1,33 @@
 const Customer = require('../models/Customer');
 const Order = require('../models/Order');
 const mongoose = require('mongoose');
+const { resolveOffset, startOfDay, DAY } = require('../utils/shopTime');
+const { dayGroupId } = require('../utils/orderMetrics');
+
+/**
+ * Replace the cached totalOrders / totalSpent with figures counted from the
+ * customers' live orders (not deleted / cancelled), so lists and profiles are
+ * right even where the cached counters drifted.
+ */
+const withLiveOrderTotals = async (customers) => {
+  const list = Array.isArray(customers) ? customers : [customers];
+  if (!list.length) return customers;
+  const ids = list.flatMap((c) => Order.refValues(c._id));
+  const totals = await Order.aggregate([
+    { $match: Order.liveMatch({ customer: { $in: ids } }) },
+    { $group: { _id: Order.refKey('customer'), totalOrders: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } }
+  ]);
+  const byId = new Map(totals.map((t) => [t._id, t]));
+  const apply = (c) => {
+    const obj = typeof c.toJSON === 'function' ? c.toJSON() : { ...c };
+    const t = byId.get(String(c._id));
+    obj.totalOrders = t?.totalOrders || 0;
+    obj.totalSpent = Math.round((t?.totalSpent || 0) * 100) / 100;
+    return obj;
+  };
+  return Array.isArray(customers) ? list.map(apply) : apply(customers);
+};
+
 
 /**
  * Customer Controller - Comprehensive CRUD operations with role-based permissions
@@ -132,7 +159,7 @@ const getCustomers = async (req, res) => {
     
     // If hasOrders filter is specified, we need to filter customers who have orders
     if (hasOrders !== undefined) {
-      const customerIds = await Order.distinct('customer');
+      const customerIds = (await Order.distinct('customer', { isDeleted: { $ne: true } })).map(String);
       if (hasOrders === 'true') {
         customers = customers.filter(customer => customerIds.includes(customer._id.toString()));
       } else {
@@ -141,6 +168,7 @@ const getCustomers = async (req, res) => {
     }
     
     const total = await Customer.countDocuments(query);
+    customers = await withLiveOrderTotals(customers);
     
     // Calculate additional stats
     const stats = {
@@ -186,7 +214,7 @@ const getCustomerById = async (req, res) => {
     
     res.json({
       success: true,
-      customer
+      customer: await withLiveOrderTotals(customer)
     });
   } catch (error) {
     res.status(500).json({
@@ -322,7 +350,11 @@ const getCustomerOrderHistory = async (req, res) => {
     
     
     // Build order query
-    let orderQuery = { customer: id, isDeleted: { $ne: true } };
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid customer id' });
+    }
+    // $expr matches the customer whether stored as ObjectId or (older imports) string
+    let orderQuery = { ...Order.refExpr('customer', id), isDeleted: { $ne: true } };
     
     if (status) {
       orderQuery.status = status;
@@ -354,7 +386,7 @@ const getCustomerOrderHistory = async (req, res) => {
     
     // Calculate customer analytics
     const analytics = await Order.aggregate([
-      { $match: { customer: new mongoose.Types.ObjectId(id), isDeleted: { $ne: true } } },
+      { $match: Order.liveMatch({ customer: { $in: Order.refValues(id) } }) },
       {
         $group: {
           _id: null,
@@ -441,11 +473,10 @@ const getCustomerAnalytics = async (req, res) => {
     
     const analytics = await Order.aggregate([
       {
-        $match: {
-          customer: new mongoose.Types.ObjectId(id),
-          isDeleted: { $ne: true },
+        $match: Order.liveMatch({
+          customer: { $in: Order.refValues(id) },
           createdAt: { $gte: startDate, $lte: endDate }
-        }
+        })
       },
       {
         $group: {
@@ -463,11 +494,10 @@ const getCustomerAnalytics = async (req, res) => {
     // Monthly spending trend
     const monthlyTrend = await Order.aggregate([
       {
-        $match: {
-          customer: new mongoose.Types.ObjectId(id),
-          isDeleted: { $ne: true },
+        $match: Order.liveMatch({
+          customer: { $in: Order.refValues(id) },
           createdAt: { $gte: startDate, $lte: endDate }
-        }
+        })
       },
       {
         $group: {
@@ -482,7 +512,7 @@ const getCustomerAnalytics = async (req, res) => {
       { $sort: { '_id.year': 1, '_id.month': 1 } }
     ]);
     
-    const customerMatch = { customer: new mongoose.Types.ObjectId(id), isDeleted: { $ne: true } };
+    const customerMatch = Order.liveMatch({ customer: { $in: Order.refValues(id) } });
 
     // Lifetime totals (all orders, not limited to the period)
     const [lifetime] = await Order.aggregate([
@@ -519,7 +549,7 @@ const getCustomerAnalytics = async (req, res) => {
       { $unwind: '$items' },
       {
         $group: {
-          _id: '$items.service',
+          _id: Order.refKey('items.service'),
           serviceName: { $first: '$items.serviceName' },
           orders: { $addToSet: '$_id' },
           totalQuantity: { $sum: { $cond: [{ $gt: ['$items.weight', 0] }, 0, { $ifNull: ['$items.quantity', 0] }] } },
@@ -531,8 +561,8 @@ const getCustomerAnalytics = async (req, res) => {
       {
         $lookup: {
           from: 'services',
-          localField: '_id',
-          foreignField: '_id',
+          let: { sid: Order.refObjectId('$_id') },
+          pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$sid'] } } }],
           as: 'service'
         }
       },
@@ -651,66 +681,118 @@ const bulkUpdateCustomers = async (req, res) => {
  */
 const getCustomerStats = async (req, res) => {
   try {
-    const stats = await Customer.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalCustomers: { $sum: 1 },
-          studentCustomers: { $sum: { $cond: ['$isStudent', 1, 0] } },
-          totalSpent: { $sum: '$totalSpent' },
-          totalOrders: { $sum: '$totalOrders' }
-        }
-      }
-    ]);
-    
-    // Campus distribution
-    const campusStats = await Customer.aggregate([
-      { $match: { campusId: { $exists: true, $ne: null } } },
-      {
-        $group: {
-          _id: '$campusId',
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { count: -1 } },
-      { $limit: 10 }
-    ]);
-    
-    // Recent customers (last 30 days)
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    
-    const recentCustomers = await Customer.countDocuments({
-      createdAt: { $gte: thirtyDaysAgo }
-    });
-    
-    const overview = stats[0] || {
-      totalCustomers: 0,
-      studentCustomers: 0,
-      totalSpent: 0,
-      totalOrders: 0
-    };
-    delete overview._id;
+    // Period for the growth / revenue figures (days), e.g. ?timeRange=30
+    const days = Math.min(Math.max(parseInt(req.query.timeRange, 10) || 30, 1), 3650);
+    const offset = resolveOffset(req.query.tz);
+    const now = new Date();
+    const periodStart = new Date(startOfDay(now, offset).getTime() - (days - 1) * DAY);
+    const prevStart = new Date(periodStart.getTime() - days * DAY);
 
-    // Customers who have ordered at least once, and the biggest spenders
-    const [returningCustomers, topCustomers] = await Promise.all([
-      Customer.countDocuments({ totalOrders: { $gte: 1 } }),
-      Customer.find({ totalSpent: { $gt: 0 } })
-        .select('fullName phoneNumber email totalOrders totalSpent')
-        .sort({ totalSpent: -1 })
-        .limit(5)
-        .lean()
+    const pctChange = (current, previous) =>
+      previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
+    const countBetween = (match, from, to) =>
+      Customer.countDocuments({ ...match, createdAt: { $gte: from, $lt: to } });
+
+    const [
+      totalCustomers,
+      studentCustomers,
+      newCustomers,
+      prevNewCustomers,
+      newStudents,
+      prevNewStudents,
+      perCustomer,
+      periodRevenue,
+      prevRevenue,
+      topCustomers,
+      growth,
+      campusStats
+    ] = await Promise.all([
+      Customer.countDocuments({}),
+      Customer.countDocuments({ isStudent: true }),
+      countBetween({}, periodStart, now),
+      countBetween({}, prevStart, periodStart),
+      countBetween({ isStudent: true }, periodStart, now),
+      countBetween({ isStudent: true }, prevStart, periodStart),
+      // Orders per customer, all time (live orders only)
+      Order.aggregate([
+        { $match: Order.liveMatch() },
+        { $group: { _id: Order.refKey('customer'), orders: { $sum: 1 } } },
+        // Only customers that still exist
+        { $lookup: { from: 'customers', let: { cid: Order.refObjectId('$_id') }, pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$cid'] } } }, { $project: { _id: 1 } }], as: 'c' } },
+        { $match: { 'c.0': { $exists: true } } },
+        {
+          $group: {
+            _id: null,
+            customersWithOrders: { $sum: 1 },
+            returningCustomers: { $sum: { $cond: [{ $gte: ['$orders', 2] }, 1, 0] } }
+          }
+        }
+      ]),
+      Order.aggregate([
+        { $match: Order.liveMatch({ createdAt: { $gte: periodStart, $lt: now } }) },
+        { $group: { _id: null, total: { $sum: '$totalAmount' }, orders: { $sum: 1 } } }
+      ]),
+      Order.aggregate([
+        { $match: Order.liveMatch({ createdAt: { $gte: prevStart, $lt: periodStart } }) },
+        { $group: { _id: null, total: { $sum: '$totalAmount' } } }
+      ]),
+      // Biggest spenders in the period
+      Order.aggregate([
+        { $match: Order.liveMatch({ createdAt: { $gte: periodStart, $lt: now } }) },
+        { $group: { _id: Order.refKey('customer'), totalOrders: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } },
+        { $sort: { totalSpent: -1 } },
+        { $lookup: { from: 'customers', let: { cid: Order.refObjectId('$_id') }, pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$cid'] } } }], as: 'customer' } },
+        { $unwind: '$customer' }, // skips orders of deleted customers
+        { $limit: 5 },
+        {
+          $project: {
+            _id: '$customer._id',
+            fullName: '$customer.fullName',
+            phoneNumber: '$customer.phoneNumber',
+            totalOrders: 1,
+            totalSpent: { $round: ['$totalSpent', 2] }
+          }
+        }
+      ]),
+      // New customers per day (last 7 days of the period that had sign-ups)
+      Customer.aggregate([
+        { $match: { createdAt: { $gte: periodStart, $lt: now } } },
+        { $group: { _id: dayGroupId('$createdAt', offset), newCustomers: { $sum: 1 }, first: { $min: '$createdAt' } } },
+        { $sort: { first: 1 } },
+        { $project: { _id: 0, date: '$first', newCustomers: 1 } }
+      ]),
+      Customer.aggregate([
+        { $match: { campusId: { $exists: true, $nin: [null, ''] } } },
+        { $group: { _id: '$campusId', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 }
+      ])
     ]);
+
+    const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const revenue = round2(periodRevenue[0]?.total);
+    const previousRevenue = round2(prevRevenue[0]?.total);
+    const ordered = perCustomer[0] || { customersWithOrders: 0, returningCustomers: 0 };
 
     res.json({
       success: true,
       data: {
-        ...overview,
-        totalRevenue: overview.totalSpent,
-        averageSpend: overview.totalCustomers > 0 ? Math.round(overview.totalSpent / overview.totalCustomers) : 0,
-        returningCustomers,
+        timeRange: days,
+        totalCustomers,
+        studentCustomers,
+        newCustomers,
+        customersGrowth: pctChange(newCustomers, prevNewCustomers),
+        newStudents,
+        studentGrowth: pctChange(newStudents, prevNewStudents),
+        customersWithOrders: ordered.customersWithOrders,
+        // Ordered more than once
+        returningCustomers: ordered.returningCustomers,
+        totalRevenue: revenue,
+        periodOrders: periodRevenue[0]?.orders || 0,
+        revenueGrowth: pctChange(revenue, previousRevenue),
         topCustomers,
-        recentCustomers,
+        customerGrowthData: growth,
+        recentCustomers: newCustomers,
         topCampuses: campusStats
       }
     });
@@ -897,9 +979,9 @@ const getCustomerDiscountInfo = async (req, res) => {
     const discountSummary = customer.getDiscountSummary();
 
     // Get order count
-    const orderCount = await Order.countDocuments({ 
-      customer: customer._id,
-      isDeleted: false
+    const orderCount = await Order.countDocuments({
+      ...Order.refExpr('customer', customer._id),
+      isDeleted: { $ne: true }
     });
 
     res.json({

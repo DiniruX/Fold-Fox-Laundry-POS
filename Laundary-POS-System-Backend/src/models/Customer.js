@@ -175,4 +175,26 @@ customerSchema.methods.getDiscountSummary = function() {
   };
 };
 
+/**
+ * Recalculate the cached totalOrders / totalSpent from the customer's live
+ * (not deleted, not cancelled) orders. Called whenever one of their orders
+ * is created, re-priced, cancelled or deleted.
+ */
+customerSchema.statics.refreshOrderStats = async function(customerId) {
+  if (!customerId) return null;
+  const Order = mongoose.model('Order');
+  const id = new mongoose.Types.ObjectId(String(customerId));
+  const [agg] = await Order.aggregate([
+    // Older imported orders store the customer as a string
+    { $match: Order.liveMatch({ customer: { $in: Order.refValues(id) } }) },
+    { $group: { _id: null, totalOrders: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } }
+  ]);
+  const totals = {
+    totalOrders: agg?.totalOrders || 0,
+    totalSpent: Math.round((agg?.totalSpent || 0) * 100) / 100
+  };
+  await this.updateOne({ _id: id }, { $set: totals });
+  return totals;
+};
+
 module.exports = mongoose.model('Customer', customerSchema);

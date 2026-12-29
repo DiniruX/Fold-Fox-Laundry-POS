@@ -24,6 +24,7 @@ import {
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import { formatOrderAmount } from '../services/orderService';
 
 const ServiceDetailsPage = () => {
   const navigate = useNavigate();
@@ -292,15 +293,25 @@ const ServiceDetailsPage = () => {
                 <div className="flex items-center justify-center w-8 h-8 bg-green-100 text-green-600 rounded-full mx-auto mb-2">
                   <span className="text-sm font-medium">🔢</span>
                 </div>
-                <p className="text-2xl font-semibold text-gray-900">{overview.totalQuantity || 0}</p>
-                <p className="text-sm text-gray-600">Total Quantity</p>
+                {/* Pieces from per-piece lines; weighed lines are shown in kg */}
+                <p className="text-2xl font-semibold text-gray-900">
+                  {overview.totalWeight > 0 && !overview.totalQuantity
+                    ? `${Number(overview.totalWeight).toLocaleString('en-LK', { maximumFractionDigits: 1 })} kg`
+                    : overview.totalQuantity || 0}
+                </p>
+                <p className="text-sm text-gray-600">
+                  {overview.totalWeight > 0 && !overview.totalQuantity ? 'Total Weight' : 'Total Pieces'}
+                </p>
+                {overview.totalWeight > 0 && overview.totalQuantity > 0 && (
+                  <p className="text-xs text-gray-500">+ {Number(overview.totalWeight).toLocaleString('en-LK', { maximumFractionDigits: 1 })} kg</p>
+                )}
               </div>
 
               <div className="bg-gray-50 p-4 rounded-lg text-center">
                 <div className="flex items-center justify-center w-8 h-8 bg-orange-100 text-orange-600 rounded-full mx-auto mb-2">
                   <CurrencyDollarIcon className="h-5 w-5" />
                 </div>
-                <p className="text-2xl font-semibold text-gray-900">LKR {overview.totalRevenue || 0}</p>
+                <p className="text-2xl font-semibold text-gray-900">{formatOrderAmount(overview.totalRevenue || 0)}</p>
                 <p className="text-sm text-gray-600">Total Revenue</p>
               </div>
 
@@ -308,8 +319,8 @@ const ServiceDetailsPage = () => {
                 <div className="flex items-center justify-center w-8 h-8 bg-purple-100 text-purple-600 rounded-full mx-auto mb-2">
                   <span className="text-sm font-medium">💰</span>
                 </div>
-                <p className="text-2xl font-semibold text-gray-900">LKR {overview.averageOrderValue || 0}</p>
-                <p className="text-sm text-gray-600">Avg. Order Value</p>
+                <p className="text-2xl font-semibold text-gray-900">{formatOrderAmount(overview.averageOrderValue || 0)}</p>
+                <p className="text-sm text-gray-600">Avg. per Order</p>
               </div>
             </div>
           )}
@@ -329,8 +340,8 @@ const ServiceDetailsPage = () => {
                     </span>
                     <div className="flex items-center space-x-4">
                       <span className="text-sm text-gray-600">{trend.orders} orders</span>
-                      <span className="text-sm text-gray-600">{trend.quantity} items</span>
-                      <span className="text-sm font-medium text-green-600">LKR {trend.revenue}</span>
+                      {trend.quantity > 0 && <span className="text-sm text-gray-600">{trend.quantity} pcs</span>}
+                      <span className="text-sm font-medium text-green-600">{formatOrderAmount(trend.revenue || 0)}</span>
                     </div>
                   </div>
                 ))}

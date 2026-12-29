@@ -103,7 +103,7 @@ const RevenueReport = () => {
             </div>
             <div>
               <h2 className="text-xl font-bold text-gray-900">Revenue Analytics</h2>
-              <p className="text-sm text-gray-600">Track your business income over time</p>
+              <p className="text-sm text-gray-600">Fully paid orders by order date, excl. cancelled. For money received by date, see Income &amp; Expenses.</p>
             </div>
           </div>
           

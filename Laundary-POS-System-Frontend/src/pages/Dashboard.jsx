@@ -59,10 +59,14 @@ const Dashboard = () => {
           todayOrders: statsData.todayOrders || 0,
           totalRevenue: statsData.monthRevenue || 0,
           todayRevenue: statsData.todayRevenue || 0,
+          todayPayments: statsData.todayPayments || 0,
+          monthOrdersChange: statsData.monthOrdersChange ?? null,
+          monthRevenueChange: statsData.monthRevenueChange ?? null,
           totalCustomers: statsData.totalCustomers || 0,
+          newCustomersThisMonth: statsData.newCustomersThisMonth || 0,
           activeOrders: statsData.pendingOrders || 0,
           pendingOrders: statsData.pendingOrders || 0,
-          completedOrders: 0, // Can be calculated if needed
+          readyOrders: statsData.readyOrders || 0,
           monthExpenses: statsData.monthExpenses || 0,
           todayExpenses: statsData.todayExpenses || 0,
           todayDeliveries: statsData.todayDeliveries || 0,
@@ -109,6 +113,9 @@ const Dashboard = () => {
   const getStatusColor = getOrderStatusColor;
   const getStatusLabel = getOrderStatusLabel;
 
+  // "+12%" style badge vs the same stretch of last month; hidden when there's nothing to compare
+  const changeBadge = (pct) => (pct === null || pct === undefined ? null : `${pct > 0 ? '+' : ''}${pct}% vs last month`);
+
   const statCards = [
     {
       name: 'This Month Orders',
@@ -116,8 +123,8 @@ const Dashboard = () => {
       icon: ClipboardDocumentListIcon,
       color: '#fe7f2d',
       bgColor: 'rgba(254, 127, 45, 0.1)',
-      subtitle: `${stats.todayOrders} today`,
-      trend: '+12%',
+      subtitle: `${stats.todayOrders} today · excl. cancelled`,
+      trend: changeBadge(stats.monthOrdersChange),
     },
     {
       name: 'Today\'s Revenue',
@@ -125,8 +132,8 @@ const Dashboard = () => {
       icon: CurrencyDollarIcon,
       color: '#10b981',
       bgColor: 'rgba(16, 185, 129, 0.1)',
-      subtitle: `${formatCurrency(stats.totalRevenue)} this month`,
-      trend: '+8%',
+      subtitle: `Payments received · ${formatCurrency(stats.totalRevenue)} this month`,
+      trend: changeBadge(stats.monthRevenueChange),
     },
     {
       name: 'Total Customers',
@@ -134,8 +141,9 @@ const Dashboard = () => {
       icon: UsersIcon,
       color: '#8b5cf6',
       bgColor: 'rgba(139, 92, 246, 0.1)',
-      subtitle: 'Active customers',
-      trend: '+5%',
+      subtitle: 'Registered customers',
+      trend: `+${stats.newCustomersThisMonth || 0} this month`,
+      trendTone: 'neutral',
     },
     {
       name: 'Pending Orders',
@@ -143,8 +151,9 @@ const Dashboard = () => {
       icon: ClockIcon,
       color: '#f59e0b',
       bgColor: 'rgba(245, 158, 11, 0.1)',
-      subtitle: 'In progress',
-      trend: '-3%',
+      subtitle: 'Not completed yet',
+      trend: stats.readyOrders > 0 ? `${stats.readyOrders} ready` : null,
+      trendTone: 'neutral',
     },
     {
       name: "Today's Schedule",
@@ -154,6 +163,7 @@ const Dashboard = () => {
       bgColor: 'rgba(20, 184, 166, 0.1)',
       subtitle: `${stats.todayPickups || 0} pickups · ${stats.todayDeliveries || 0} deliveries · ${stats.todayHandovers || 0} handovers`,
       trend: 'Calendar',
+      trendTone: 'neutral',
       href: ROUTES.CALENDAR,
     },
     ...(isAdmin() ? [
@@ -163,8 +173,9 @@ const Dashboard = () => {
         icon: BanknotesIcon,
         color: '#ef4444',
         bgColor: 'rgba(239, 68, 68, 0.1)',
-        subtitle: `Net ${formatCurrency((stats.totalRevenue || 0) - (stats.monthExpenses || 0))} after expenses`,
+        subtitle: `Net ${formatCurrency((stats.totalRevenue || 0) - (stats.monthExpenses || 0))} after expenses (received − spent)`,
         trend: `${formatCurrency(stats.todayExpenses || 0)} today`,
+        trendTone: 'neutral',
       },
     ] : []),
   ];
@@ -352,15 +363,21 @@ const Dashboard = () => {
                     style={{ color: card.color }}
                   />
                 </div>
-                <span 
-                  className={`text-xs font-semibold px-2 py-1 rounded-full ${
-                    card.trend.startsWith('+') 
-                      ? 'bg-green-100 text-green-700' 
-                      : 'bg-red-100 text-red-700'
-                  }`}
-                >
-                  {card.trend}
-                </span>
+                {card.trend && (
+                  <span
+                    className={`text-xs font-semibold px-2 py-1 rounded-full ${
+                      card.trendTone === 'neutral'
+                        ? 'bg-gray-100 text-gray-700'
+                        : card.trend.startsWith('+')
+                          ? 'bg-green-100 text-green-700'
+                          : card.trend.startsWith('-')
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    {card.trend}
+                  </span>
+                )}
               </div>
               
               <div>

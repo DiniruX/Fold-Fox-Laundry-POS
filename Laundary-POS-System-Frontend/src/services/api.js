@@ -98,7 +98,7 @@ export const customersAPI = {
   getOrderHistory: (id, params) => api.get(`/customers/${id}/orders`, { params }),
   getAnalytics: (id, params) => api.get(`/customers/${id}/analytics`, { params }),
   bulkUpdate: (data) => api.put('/customers/bulk-update', data),
-  getStats: () => api.get('/customers/stats'),
+  getStats: (params) => api.get('/customers/stats', { params: { tz: new Date().getTimezoneOffset(), ...params } }),
   search: (params) => api.get('/customers/search', { params }),
   // Public endpoint - no auth required
   registerFromLanding: (data) => axios.post(`${API_BASE_URL}/customers/register-from-landing`, data),
@@ -119,7 +119,8 @@ export const ordersAPI = {
   sendBankDetails: (id, data) => api.post(`/orders/${id}/send-bank-details`, data),
   sendReceipt: (id, data) => api.post(`/orders/${id}/send-receipt`, data),
   logPrint: (id) => api.post(`/orders/${id}/print-log`),
-  getAnalytics: (params) => api.get('/orders/analytics', { params }),
+  getAnalytics: (params) => api.get('/orders/analytics', { params: { tz: new Date().getTimezoneOffset(), ...params } }),
+  getOverview: () => api.get('/orders/overview', { params: { tz: new Date().getTimezoneOffset() } }),
   bulkUpdate: (data) => api.post('/orders/bulk-update', data),
   getByCustomer: (customerId, params) => api.get(`/orders/customer/${customerId}`, { params }),
   generateReceipt: (id) => api.get(`/orders/${id}/receipt`),
@@ -164,7 +165,7 @@ export const extraItemsAPI = {
 // Expenses API methods
 export const expensesAPI = {
   getAll: (params) => api.get('/expenses', { params }),
-  getSummary: () => api.get('/expenses/summary'),
+  getSummary: () => api.get('/expenses/summary', { params: { tz: new Date().getTimezoneOffset() } }),
   getCategories: () => api.get('/expenses/categories'),
   getById: (id) => api.get(`/expenses/${id}`),
   create: (data) => api.post('/expenses', data),
@@ -202,7 +203,7 @@ export const staffAPI = {
 
 // Reports API methods
 export const reportsAPI = {
-  getDashboardStats: () => api.get('/reports/dashboard'),
+  getDashboardStats: () => api.get('/reports/dashboard', { params: { tz: new Date().getTimezoneOffset() } }),
   getRevenue: (params) => api.get('/reports/revenue', { params }),
   getOrderStatus: (params) => api.get('/reports/order-status', { params }),
   getCustomer: (params) => api.get('/reports/customers', { params }),

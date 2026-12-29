@@ -105,7 +105,10 @@ const Expenses = () => {
     setPage(1);
   };
 
-  const monthDelta = summary ? summary.thisMonth - summary.lastMonth : 0;
+  // Month so far vs the same days of last month (comparing against the whole
+  // of last month would always look like a drop early in the month)
+  const lastMonthComparable = summary ? (summary.lastMonthToDate ?? summary.lastMonth) : 0;
+  const monthDelta = summary ? summary.thisMonth - lastMonthComparable : 0;
 
   return (
     <div className="space-y-6">
@@ -194,11 +197,13 @@ const Expenses = () => {
                 : <ArrowTrendingDownIcon className="h-6 w-6 text-green-600" />}
             </div>
             <div>
-              <p className="text-sm font-medium text-gray-500">vs Last Month</p>
+              <p className="text-sm font-medium text-gray-500">vs Same Days Last Month</p>
               <p className={`text-2xl font-bold ${monthDelta > 0 ? 'text-red-600' : 'text-green-600'}`}>
                 {monthDelta > 0 ? '+' : monthDelta < 0 ? '-' : ''}{formatOrderAmount(Math.abs(monthDelta))}
               </p>
-              <p className="text-xs text-gray-500 mt-1">Last month {formatOrderAmount(summary?.lastMonth || 0)}</p>
+              <p className="text-xs text-gray-500 mt-1">
+                Then {formatOrderAmount(lastMonthComparable || 0)} · full month {formatOrderAmount(summary?.lastMonth || 0)}
+              </p>
             </div>
           </div>
         </div>

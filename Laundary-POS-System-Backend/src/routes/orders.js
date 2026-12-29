@@ -11,6 +11,7 @@ const {
   addPayment,
   deleteOrder,
   getOrderAnalytics,
+  getOrdersOverview,
   bulkUpdateOrders,
   sendBankDetails,
   confirmOrderItems,
@@ -26,6 +27,7 @@ router.use(authenticateToken);
 // Order CRUD routes
 router.get('/', getOrders); // Get all orders with filtering
 router.get('/analytics', getOrderAnalytics); // Get order analytics
+router.get('/overview', getOrdersOverview); // Live workflow snapshot for the Orders page header
 router.get('/pricing-config', getPricingConfig); // Minimum order / express fee for the POS
 router.get('/deliveries', getDeliverySchedule); // Calendar (pickups, deliveries, handovers)
 router.get('/schedule', getDeliverySchedule);

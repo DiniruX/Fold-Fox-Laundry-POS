@@ -1,6 +1,53 @@
 const Service = require('../models/Service');
 const Order = require('../models/Order');
+const { dayGroupId } = require('../utils/orderMetrics');
 const { CATEGORY_KEY_PATTERN } = require('../constants/clothingCategories');
+const mongoose = require('mongoose');
+
+/**
+ * Services ranked by how many live orders (not deleted / cancelled) used
+ * them. An order with two lines of the same service counts once.
+ */
+const popularServicesPipeline = (limit) => [
+  { $match: Order.liveMatch() },
+  { $unwind: '$items' },
+  {
+    $group: {
+      // String key: older imported orders store the service as a string
+      _id: Order.refKey('items.service'),
+      orderIds: { $addToSet: '$_id' },
+      // Pieces only from per-piece lines (weighed lines carry quantity 1)
+      totalQuantity: { $sum: { $cond: [{ $gt: ['$items.weight', 0] }, 0, { $ifNull: ['$items.quantity', 0] }] } },
+      totalWeight: { $sum: { $ifNull: ['$items.weight', 0] } },
+      totalRevenue: { $sum: '$items.totalPrice' }
+    }
+  },
+  { $addFields: { orderCount: { $size: '$orderIds' } } },
+  { $project: { orderIds: 0 } },
+  { $sort: { orderCount: -1 } },
+  {
+    $lookup: {
+      from: 'services',
+      let: { sid: Order.refObjectId('$_id') },
+      pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$sid'] } } }],
+      as: 'service'
+    }
+  },
+  { $unwind: '$service' }, // services that still exist
+  { $limit: limit },
+  {
+    $project: {
+      _id: '$service._id',
+      serviceName: '$service.name',
+      serviceCategory: '$service.category',
+      orderCount: 1,
+      totalQuantity: 1,
+      totalWeight: { $round: ['$totalWeight', 2] },
+      totalRevenue: { $round: ['$totalRevenue', 2] }
+    }
+  }
+];
+
 
 /**
  * Service Controller - Comprehensive CRUD operations with role-based permissions
@@ -259,12 +306,15 @@ const getServices = async (req, res) => {
           totalServices: { $sum: 1 },
           activeServices: { $sum: { $cond: ['$isActive', 1, 0] } },
           averagePrice: { $avg: '$basePrice' },
+          // Processing time of services that can be ordered now
+          avgActiveTime: { $avg: { $cond: ['$isActive', '$estimatedTime', null] } },
           priceTypeCounts: {
             $push: '$priceType'
           }
         }
       }
     ]);
+    const [mostPopular] = await Order.aggregate(popularServicesPipeline(1));
     
     // Process price type counts
     let priceTypeStats = {};
@@ -289,6 +339,8 @@ const getServices = async (req, res) => {
           totalServices: stats[0].totalServices,
           activeServices: stats[0].activeServices,
           averagePrice: Math.round(stats[0].averagePrice * 100) / 100,
+          avgTime: Math.round(stats[0].avgActiveTime || 0),
+          mostPopular: mostPopular ? { id: mostPopular._id, name: mostPopular.serviceName, orders: mostPopular.orderCount } : null,
           priceTypeBreakdown: priceTypeStats
         } : null
       }
@@ -584,58 +636,64 @@ const getServiceAnalytics = async (req, res) => {
         break;
     }
     
-    // Service usage analytics
-    const analytics = await Order.aggregate([
-      {
-        $match: {
-          'items.service': id,
-          createdAt: { $gte: startDate, $lte: endDate }
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid service id' });
+    }
+    // Older imported orders store the service as a string: match both forms
+    const serviceIds = Order.refValues(id);
+    const match = Order.liveMatch({ 'items.service': { $in: serviceIds }, createdAt: { $gte: startDate, $lte: endDate } });
+    const pieces = { $cond: [{ $gt: ['$items.weight', 0] }, 0, { $ifNull: ['$items.quantity', 0] }] };
+
+    const [analytics, monthlyTrend] = await Promise.all([
+      Order.aggregate([
+        { $match: match },
+        { $unwind: '$items' },
+        { $match: { 'items.service': { $in: serviceIds } } },
+        {
+          $group: {
+            _id: null,
+            orderIds: { $addToSet: '$_id' },
+            totalQuantity: { $sum: pieces },
+            totalWeight: { $sum: { $ifNull: ['$items.weight', 0] } },
+            totalRevenue: { $sum: '$items.totalPrice' },
+            lastUsed: { $max: '$createdAt' }
+          }
+        },
+        {
+          $project: {
+            _id: 0,
+            totalOrders: { $size: '$orderIds' },
+            totalQuantity: 1,
+            totalWeight: { $round: ['$totalWeight', 2] },
+            totalRevenue: { $round: ['$totalRevenue', 2] },
+            // This service's takings per order that used it
+            averageOrderValue: { $round: [{ $divide: ['$totalRevenue', { $max: [{ $size: '$orderIds' }, 1] }] }, 2] },
+            lastUsed: 1
+          }
         }
-      },
-      { $unwind: '$items' },
-      {
-        $match: {
-          'items.service': id
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          totalOrders: { $sum: 1 },
-          totalQuantity: { $sum: '$items.quantity' },
-          totalRevenue: { $sum: '$items.totalPrice' },
-          averageOrderValue: { $avg: '$items.totalPrice' },
-          lastUsed: { $max: '$createdAt' }
-        }
-      }
-    ]);
-    
-    // Monthly trend
-    const monthlyTrend = await Order.aggregate([
-      {
-        $match: {
-          'items.service': id,
-          createdAt: { $gte: startDate, $lte: endDate }
-        }
-      },
-      { $unwind: '$items' },
-      {
-        $match: {
-          'items.service': id
-        }
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$createdAt' },
-            month: { $month: '$createdAt' }
-          },
-          orders: { $sum: 1 },
-          quantity: { $sum: '$items.quantity' },
-          revenue: { $sum: '$items.totalPrice' }
-        }
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ]),
+      Order.aggregate([
+        { $match: match },
+        { $unwind: '$items' },
+        { $match: { 'items.service': { $in: serviceIds } } },
+        {
+          $group: {
+            _id: dayGroupId('$createdAt'),
+            orderIds: { $addToSet: '$_id' },
+            quantity: { $sum: pieces },
+            revenue: { $sum: '$items.totalPrice' }
+          }
+        },
+        {
+          $group: {
+            _id: { year: '$_id.year', month: '$_id.month' },
+            orders: { $sum: { $size: '$orderIds' } },
+            quantity: { $sum: '$quantity' },
+            revenue: { $sum: '$revenue' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ])
     ]);
     
     // Get service details
@@ -764,6 +822,7 @@ const getServiceStats = async (req, res) => {
           totalServices: { $sum: 1 },
           activeServices: { $sum: { $cond: ['$isActive', 1, 0] } },
           averagePrice: { $avg: '$basePrice' },
+          averageTime: { $avg: { $cond: ['$isActive', '$estimatedTime', null] } },
           categoryCounts: {
             $push: '$category'
           },
@@ -790,38 +849,14 @@ const getServiceStats = async (req, res) => {
       }
     }
     
-    // Most popular services (by order count)
-    const popularServices = await Order.aggregate([
-      { $unwind: '$items' },
-      {
-        $group: {
-          _id: '$items.service',
-          orderCount: { $sum: 1 },
-          totalQuantity: { $sum: '$items.quantity' },
-          totalRevenue: { $sum: '$items.totalPrice' }
-        }
-      },
-      {
-        $lookup: {
-          from: 'services',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'service'
-        }
-      },
-      { $unwind: '$service' },
-      {
-        $project: {
-          serviceName: '$service.name',
-          serviceCategory: '$service.category',
-          orderCount: 1,
-          totalQuantity: 1,
-          totalRevenue: 1
-        }
-      },
-      { $sort: { orderCount: -1 } },
-      { $limit: 10 }
-    ]);
+    // Most popular services (by number of live orders that used them)
+    const popularServices = await Order.aggregate(popularServicesPipeline(100)); // every used service, ranked by orders
+    if (stats[0]) {
+      stats[0].averageTime = Math.round(stats[0].averageTime || 0);
+      stats[0].averagePrice = Math.round((stats[0].averagePrice || 0) * 100) / 100;
+      delete stats[0].categoryCounts;
+      delete stats[0].priceTypeCounts;
+    }
     
     res.json({
       success: true,

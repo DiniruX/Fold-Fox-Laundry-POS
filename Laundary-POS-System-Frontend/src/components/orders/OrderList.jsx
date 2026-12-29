@@ -234,7 +234,9 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
               <div>
                 <p className="text-sm font-medium text-gray-500">Total Orders</p>
                 <p className="text-2xl font-bold text-gray-900">{stats.totalOrders || 0}</p>
-                <p className="text-xs text-blue-600 mt-1">View all →</p>
+                <p className="text-xs text-blue-600 mt-1">
+                  {stats.cancelledOrders > 0 ? `incl. ${stats.cancelledOrders} cancelled · ` : ''}View all →
+                </p>
               </div>
             </div>
           </div>
@@ -250,9 +252,11 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
                 <ClockIcon className="h-6 w-6 text-orange-600" />
               </div>
               <div>
-                <p className="text-sm font-medium text-gray-500">Pending Orders</p>
+                <p className="text-sm font-medium text-gray-500">Pending Payment</p>
                 <p className="text-2xl font-bold text-gray-900">{stats.pendingOrders || 0}</p>
-                <p className="text-xs text-orange-600 mt-1">Filter pending →</p>
+                <p className="text-xs text-orange-600 mt-1">
+                  {formatOrderAmount(stats.outstandingBalance || 0)} due · Show →
+                </p>
               </div>
             </div>
           </div>
@@ -266,8 +270,10 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
               </div>
               <div>
                 <p className="text-sm font-medium text-gray-500">Total Revenue</p>
-                <p className="text-2xl font-bold text-gray-900">{formatOrderAmount(stats.totalRevenue)}</p>
-                <p className="text-xs text-gray-500 mt-1">All time</p>
+                <p className="text-2xl font-bold text-gray-900">{formatOrderAmount(stats.totalRevenue || 0)}</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {hasActiveFilters ? 'Orders matching filters' : 'All orders'} · excl. cancelled
+                </p>
               </div>
             </div>
           </div>
@@ -281,8 +287,8 @@ const OrderList = ({ onEditOrder, onViewDetails, onProcessPayment, onDeleteOrder
               </div>
               <div>
                 <p className="text-sm font-medium text-gray-500">Avg. Order Value</p>
-                <p className="text-2xl font-bold text-gray-900">{formatOrderAmount(stats.averageOrderValue)}</p>
-                <p className="text-xs text-gray-500 mt-1">Per order</p>
+                <p className="text-2xl font-bold text-gray-900">{formatOrderAmount(stats.averageOrderValue || 0)}</p>
+                <p className="text-xs text-gray-500 mt-1">Per order · excl. cancelled</p>
               </div>
             </div>
           </div>
